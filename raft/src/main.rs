@@ -4,7 +4,7 @@ mod log;
 mod rpc;
 
 fn main() {
-    let nodes = vec![1, 2, 3];  // NEW - define cluster
+    let nodes = vec![1, 2, 3];
     let mut node = node::Node::new(1, nodes);
     
     println!("Node ID: {}, Term: {}, Role: {:?}, Voted For: {:?}, Commit Index: {}", 
