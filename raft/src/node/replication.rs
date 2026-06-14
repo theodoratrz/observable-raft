@@ -30,6 +30,16 @@ impl ReplicationState {
             self.next_index[node_idx] -= 1;
         }
     }
+
+    // NEW: get next index for a follower
+    pub fn next_index_for(&self, node_idx: usize) -> u64 {
+        self.next_index.get(node_idx).copied().unwrap_or(0)
+    }
+
+    // NEW: get match index for a follower
+    pub fn match_index_for(&self, node_idx: usize) -> u64 {
+        self.match_index.get(node_idx).copied().unwrap_or(0)
+    }
 }
 
 #[cfg(test)]
@@ -55,5 +65,15 @@ mod tests {
         state.update_match_index(0, 5);
         assert_eq!(state.match_index[0], 5);
         assert_eq!(state.next_index[0], 6);
+    }
+
+    #[test]
+    fn test_decrement_next_index() {
+        let nodes = vec![1, 2, 3];
+        let mut state = ReplicationState::new(&nodes, 10);
+
+        assert_eq!(state.next_index[0], 11);
+        state.decrement_next_index(0);
+        assert_eq!(state.next_index[0], 10);
     }
 }

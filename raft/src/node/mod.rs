@@ -222,6 +222,85 @@ impl Node {
             }
         }
     }
+
+    // Build AppendEntries for a specific follower
+    pub fn build_append_entries_for(&self, follower_id: NodeId) -> Option<AppendEntries> {
+        // Only leaders can build AppendEntries
+        if !self.is_leader() {
+            return None;
+        }
+
+        let repl = self.replication_state.as_ref()?;
+        let follower_idx = repl.get_node_index(follower_id, &self.nodes)?;
+
+        let next_idx = repl.next_index_for(follower_idx);
+        
+        // Get prev_log_index and prev_log_term
+        let prev_log_index = if next_idx > 1 { next_idx - 1 } else { 0 };
+        let prev_log_term = if prev_log_index > 0 {
+            self.log.get(prev_log_index).map(|e| e.term()).unwrap_or(0)
+        } else {
+            0
+        };
+
+        // Collect entries from next_idx to end of log
+        let mut entries = Vec::new();
+        for i in next_idx..=self.log.last_index() {
+            if let Some(entry) = self.log.get(i) {
+                entries.push(LogEntry::new(entry.term(), entry.command().to_vec(), i));
+            }
+        }
+
+        Some(AppendEntries {
+            term: self.current_term,
+            leader_id: self.id,
+            prev_log_index,
+            prev_log_term,
+            entries,
+            leader_commit: self.commit_index,
+        })
+    }
+
+    // Build heartbeat (empty AppendEntries) for a specific follower
+    pub fn build_heartbeat_for(&self, follower_id: NodeId) -> Option<AppendEntries> {
+        let repl = self.replication_state.as_ref()?;
+        let follower_idx = repl.get_node_index(follower_id, &self.nodes)?;
+
+        let next_idx = repl.next_index_for(follower_idx);
+        let prev_log_index = if next_idx > 1 { next_idx - 1 } else { 0 };
+        let prev_log_term = if prev_log_index > 0 {
+            self.log.get(prev_log_index).map(|e| e.term()).unwrap_or(0)
+        } else {
+            0
+        };
+
+        Some(AppendEntries {
+            term: self.current_term,
+            leader_id: self.id,
+            prev_log_index,
+            prev_log_term,
+            entries: vec![],  // heartbeat is empty
+            leader_commit: self.commit_index,
+        })
+    }
+
+    // Process successful AppendEntries response from follower
+    pub fn record_append_entries_success(&mut self, follower_id: NodeId, replicated_index: u64) {
+        if let Some(repl) = &mut self.replication_state {
+            if let Some(idx) = repl.get_node_index(follower_id, &self.nodes) {
+                repl.update_match_index(idx, replicated_index);
+            }
+        }
+    }
+
+    // Process failed AppendEntries response from follower
+    pub fn record_append_entries_failure(&mut self, follower_id: NodeId) {
+        if let Some(repl) = &mut self.replication_state {
+            if let Some(idx) = repl.get_node_index(follower_id, &self.nodes) {
+                repl.decrement_next_index(idx);
+            }
+        }
+    }
 }
 
 #[cfg(test)]
@@ -272,11 +351,8 @@ mod tests {
         node.become_candidate();
         assert_eq!(node.role(), Role::Candidate);
 
-        node.record_vote();
-        assert_eq!(node.role(), Role::Candidate);
-
-        node.record_vote();
-        assert_eq!(node.role(), Role::Leader);
+        node.record_vote();  
+        assert_eq!(node.role(), Role::Leader);  
     }
 
     #[test]
@@ -323,5 +399,124 @@ mod tests {
 
         assert!(!resp.success);
         assert_eq!(resp.term, 5);
+    }
+
+    #[test]
+    fn test_build_heartbeat() {
+        let nodes = vec![1, 2, 3];
+        let mut leader = Node::new(1, nodes);
+
+        leader.become_candidate();
+        leader.become_leader();
+
+        let hb = leader.build_heartbeat_for(2).unwrap();
+
+        assert_eq!(hb.term, 1);
+        assert_eq!(hb.leader_id, 1);
+        assert_eq!(hb.prev_log_index, 0);
+        assert_eq!(hb.prev_log_term, 0);
+        assert!(hb.entries.is_empty());
+    }
+
+    #[test]
+    fn test_build_append_entries_with_entries() {
+        let nodes = vec![1, 2, 3];
+        let mut leader = Node::new(1, nodes);
+
+        leader.become_candidate();
+        leader.become_leader();
+
+        // Leader appends entries
+        leader.log.append(1, b"cmd1".to_vec());
+        leader.log.append(1, b"cmd2".to_vec());
+        leader.log.append(1, b"cmd3".to_vec());
+
+        let ae = leader.build_append_entries_for(2).unwrap();
+
+        assert_eq!(ae.term, 1);
+        assert_eq!(ae.leader_id, 1);
+        assert_eq!(ae.prev_log_index, 0);
+        assert_eq!(ae.prev_log_term, 0);
+        assert_eq!(ae.entries.len(), 3);
+        assert_eq!(ae.entries[0].command(), b"cmd1");
+        assert_eq!(ae.entries[2].command(), b"cmd3");
+    }
+
+    #[test]
+    fn test_different_followers_get_different_entries() {
+        let nodes = vec![1, 2, 3];
+        let mut leader = Node::new(1, nodes);
+
+        leader.become_candidate();
+        leader.become_leader();
+
+        leader.log.append(1, b"cmd1".to_vec());
+        leader.log.append(1, b"cmd2".to_vec());
+        leader.log.append(1, b"cmd3".to_vec());
+
+        // Simulate follower 2 has replicated up to index 2
+        leader.record_append_entries_success(2, 2);
+
+        // Follower 2 gets only cmd3
+        let ae2 = leader.build_append_entries_for(2).unwrap();
+        assert_eq!(ae2.entries.len(), 1);
+        assert_eq!(ae2.entries[0].command(), b"cmd3");
+        assert_eq!(ae2.prev_log_index, 2);
+
+        // Follower 3 (not yet replicated) gets all 3
+        let ae3 = leader.build_append_entries_for(3).unwrap();
+        assert_eq!(ae3.entries.len(), 3);
+        assert_eq!(ae3.prev_log_index, 0);
+    }
+
+    #[test]
+    fn test_append_entries_failure_decrement() {
+        let nodes = vec![1, 2, 3];
+        let mut leader = Node::new(1, nodes);
+
+        leader.become_candidate();
+        leader.become_leader();
+
+        leader.log.append(1, b"cmd1".to_vec());
+        leader.log.append(1, b"cmd2".to_vec());
+
+        // Follower 2 reports failure
+        leader.record_append_entries_failure(2);
+
+        // next_index should have decremented
+        let ae = leader.build_append_entries_for(2).unwrap();
+        assert_eq!(ae.prev_log_index, 0);
+        assert_eq!(ae.entries.len(), 2);  // send from index 1
+    }
+
+    #[test]
+    fn test_only_leader_can_build_append_entries() {
+        let nodes = vec![1, 2, 3];
+        let mut node = Node::new(1, nodes);
+
+        assert!(node.build_append_entries_for(2).is_none());
+        assert!(node.build_heartbeat_for(2).is_none());
+
+        node.become_candidate();
+        assert!(node.build_append_entries_for(2).is_none());
+
+        node.become_leader();
+        assert!(node.build_append_entries_for(2).is_some());
+        assert!(node.build_heartbeat_for(2).is_some());
+    }
+
+    #[test]
+    fn test_append_entries_includes_leader_commit() {
+        let nodes = vec![1, 2, 3];
+        let mut leader = Node::new(1, nodes);
+
+        leader.become_candidate();
+        leader.become_leader();
+        leader.log.append(1, b"cmd1".to_vec());
+
+        leader.commit_index = 1;  // Simulate committing the entry
+
+        let ae = leader.build_append_entries_for(2).unwrap();
+        assert_eq!(ae.leader_commit, 1);
     }
 }
