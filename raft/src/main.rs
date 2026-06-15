@@ -1,7 +1,10 @@
+pub mod raft {
+    tonic::include_proto!("raft");
+}
+
 mod node;
 mod types;
 mod log;
-mod rpc;
 
 fn main() {
     let nodes = vec![1, 2, 3];

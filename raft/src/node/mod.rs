@@ -3,10 +3,13 @@ pub mod replication;
 
 use std::time::{Duration, Instant};
 
-use crate::{rpc::{AppendEntries, AppendEntriesResponse, RequestVote, RequestVoteResponse}, types::*};
-use crate::log::{Log, LogEntry};
+use crate::raft::{AppendEntries, AppendEntriesResponse, RequestVote, RequestVoteResponse};
+use crate::types::*;
+use crate::log::Log;
+// Don't import LogEntry from log - use proto version
 use election::VoteState;
 use replication::ReplicationState;
+
 
 #[derive(Debug)]
 pub struct Node {
@@ -192,13 +195,13 @@ impl Node {
             let first_new_index = req.prev_log_index + 1;
 
             if let Some(existing) = self.log.get(first_new_index) {
-                if existing.term() != req.entries[0].term() {
+                if existing.term != req.entries[0].term {  // CHANGED: .term instead of .term()
                     self.log.truncate_from(first_new_index);
                 }
             }
 
             for entry in &req.entries {
-                self.log.append(entry.term(), entry.command().to_vec());
+                self.log.append(entry.term, entry.command.clone());  // CHANGED: .term and .command (fields)
             }
         }
 
@@ -214,6 +217,7 @@ impl Node {
         }
     }
 
+
     pub fn record_vote(&mut self) {
         if let Some(vote_state) = &mut self.vote_state {
             vote_state.record_vote();
@@ -223,9 +227,7 @@ impl Node {
         }
     }
 
-    // Build AppendEntries for a specific follower
     pub fn build_append_entries_for(&self, follower_id: NodeId) -> Option<AppendEntries> {
-        // Only leaders can build AppendEntries
         if !self.is_leader() {
             return None;
         }
@@ -235,19 +237,21 @@ impl Node {
 
         let next_idx = repl.next_index_for(follower_idx);
         
-        // Get prev_log_index and prev_log_term
         let prev_log_index = if next_idx > 1 { next_idx - 1 } else { 0 };
         let prev_log_term = if prev_log_index > 0 {
-            self.log.get(prev_log_index).map(|e| e.term()).unwrap_or(0)
+            self.log.get(prev_log_index).map(|e| e.term).unwrap_or(0)  // CHANGED: .term
         } else {
             0
         };
 
-        // Collect entries from next_idx to end of log
         let mut entries = Vec::new();
         for i in next_idx..=self.log.last_index() {
             if let Some(entry) = self.log.get(i) {
-                entries.push(LogEntry::new(entry.term(), entry.command().to_vec(), i));
+                entries.push(crate::raft::LogEntry {
+                    term: entry.term,
+                    command: entry.command.clone(),
+                    index: i,
+                });
             }
         }
 
@@ -261,7 +265,6 @@ impl Node {
         })
     }
 
-    // Build heartbeat (empty AppendEntries) for a specific follower
     pub fn build_heartbeat_for(&self, follower_id: NodeId) -> Option<AppendEntries> {
         let repl = self.replication_state.as_ref()?;
         let follower_idx = repl.get_node_index(follower_id, &self.nodes)?;
@@ -269,7 +272,7 @@ impl Node {
         let next_idx = repl.next_index_for(follower_idx);
         let prev_log_index = if next_idx > 1 { next_idx - 1 } else { 0 };
         let prev_log_term = if prev_log_index > 0 {
-            self.log.get(prev_log_index).map(|e| e.term()).unwrap_or(0)
+            self.log.get(prev_log_index).map(|e| e.term).unwrap_or(0)  // CHANGED: .term
         } else {
             0
         };
@@ -279,7 +282,7 @@ impl Node {
             leader_id: self.id,
             prev_log_index,
             prev_log_term,
-            entries: vec![],  // heartbeat is empty
+            entries: vec![],
             leader_commit: self.commit_index,
         })
     }
@@ -305,16 +308,14 @@ impl Node {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+        use super::*;
     use std::thread::sleep;
 
     #[test]
     fn test_candidate_transition() {
         let nodes = vec![1, 2, 3];
         let mut node = Node::new(1, nodes);
-
         node.become_candidate();
-
         assert_eq!(node.role(), Role::Candidate);
         assert_eq!(node.current_term, 1);
         assert_eq!(node.voted_for, Some(1));
@@ -324,10 +325,8 @@ mod tests {
     fn test_leader_transition() {
         let nodes = vec![1, 2, 3];
         let mut node = Node::new(1, nodes);
-
         node.become_candidate();
         node.become_leader();
-
         assert_eq!(node.role(), Role::Leader);
     }
 
@@ -336,9 +335,7 @@ mod tests {
         let nodes = vec![1, 2, 3];
         let mut node = Node::new_with_timeout(1, nodes, Duration::from_millis(10));
         sleep(Duration::from_millis(20));
-
         node.tick();
-
         assert_eq!(node.role(), Role::Candidate);
         assert_eq!(node.current_term(), 1);
     }
@@ -347,10 +344,8 @@ mod tests {
     fn test_vote_counting() {
         let nodes = vec![1, 2, 3];
         let mut node = Node::new(1, nodes);
-
         node.become_candidate();
         assert_eq!(node.role(), Role::Candidate);
-
         node.record_vote();  
         assert_eq!(node.role(), Role::Leader);  
     }
@@ -370,7 +365,11 @@ mod tests {
             leader_id: leader.id(),
             prev_log_index: 0,
             prev_log_term: 0,
-            entries: vec![LogEntry::new(1, b"cmd1".to_vec(), 1)],
+            entries: vec![crate::raft::LogEntry {
+                term: 1,
+                command: b"cmd1".to_vec(),
+                index: 1,
+            }],
             leader_commit: 0,
         };
 
@@ -426,7 +425,6 @@ mod tests {
         leader.become_candidate();
         leader.become_leader();
 
-        // Leader appends entries
         leader.log.append(1, b"cmd1".to_vec());
         leader.log.append(1, b"cmd2".to_vec());
         leader.log.append(1, b"cmd3".to_vec());
@@ -438,8 +436,8 @@ mod tests {
         assert_eq!(ae.prev_log_index, 0);
         assert_eq!(ae.prev_log_term, 0);
         assert_eq!(ae.entries.len(), 3);
-        assert_eq!(ae.entries[0].command(), b"cmd1");
-        assert_eq!(ae.entries[2].command(), b"cmd3");
+        assert_eq!(ae.entries[0].command, b"cmd1");  // CHANGED: .command (field)
+        assert_eq!(ae.entries[2].command, b"cmd3");  // CHANGED: .command (field)
     }
 
     #[test]
@@ -454,16 +452,13 @@ mod tests {
         leader.log.append(1, b"cmd2".to_vec());
         leader.log.append(1, b"cmd3".to_vec());
 
-        // Simulate follower 2 has replicated up to index 2
         leader.record_append_entries_success(2, 2);
 
-        // Follower 2 gets only cmd3
         let ae2 = leader.build_append_entries_for(2).unwrap();
         assert_eq!(ae2.entries.len(), 1);
-        assert_eq!(ae2.entries[0].command(), b"cmd3");
+        assert_eq!(ae2.entries[0].command, b"cmd3");  // CHANGED
         assert_eq!(ae2.prev_log_index, 2);
 
-        // Follower 3 (not yet replicated) gets all 3
         let ae3 = leader.build_append_entries_for(3).unwrap();
         assert_eq!(ae3.entries.len(), 3);
         assert_eq!(ae3.prev_log_index, 0);
@@ -480,13 +475,11 @@ mod tests {
         leader.log.append(1, b"cmd1".to_vec());
         leader.log.append(1, b"cmd2".to_vec());
 
-        // Follower 2 reports failure
         leader.record_append_entries_failure(2);
 
-        // next_index should have decremented
         let ae = leader.build_append_entries_for(2).unwrap();
         assert_eq!(ae.prev_log_index, 0);
-        assert_eq!(ae.entries.len(), 2);  // send from index 1
+        assert_eq!(ae.entries.len(), 2);
     }
 
     #[test]
@@ -514,7 +507,7 @@ mod tests {
         leader.become_leader();
         leader.log.append(1, b"cmd1".to_vec());
 
-        leader.commit_index = 1;  // Simulate committing the entry
+        leader.commit_index = 1;
 
         let ae = leader.build_append_entries_for(2).unwrap();
         assert_eq!(ae.leader_commit, 1);
