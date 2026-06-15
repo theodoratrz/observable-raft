@@ -8,6 +8,9 @@ tokio = { version = "1", features = ["full"] }
 tonic = "0.11"
 prost = "0.12"
 prost-types = "0.12"
+tokio-util = "0.7"
+futures = "0.3"
+rand = "0.8"
 
 [build-dependencies]
 tonic-build = "0.11"

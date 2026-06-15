@@ -6,9 +6,9 @@ use std::time::{Duration, Instant};
 use crate::raft::{AppendEntries, AppendEntriesResponse, RequestVote, RequestVoteResponse};
 use crate::types::*;
 use crate::log::Log;
-// Don't import LogEntry from log - use proto version
 use election::VoteState;
 use replication::ReplicationState;
+use rand::Rng;
 
 
 #[derive(Debug)]
@@ -28,6 +28,10 @@ pub struct Node {
 
 impl Node {
     pub fn new(id: NodeId, nodes: Vec<NodeId>) -> Self {
+        let mut rng = rand::thread_rng();
+        // Random timeout between 300-600ms
+        let timeout_ms = rng.gen_range(300..600);
+        
         Self {
             id,
             current_term: 0,
@@ -35,14 +39,13 @@ impl Node {
             voted_for: None,
             commit_index: 0,
             last_heartbeat: Instant::now(),
-            election_timeout: Duration::from_millis(300),
+            election_timeout: Duration::from_millis(timeout_ms),
             log: Log::new(),
             vote_state: None,
             nodes,
             replication_state: None,
         }
     }
-
     pub fn new_with_timeout(id: NodeId, nodes: Vec<NodeId>, election_timeout: Duration) -> Self {
         Self {
             id,
