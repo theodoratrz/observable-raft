@@ -11,7 +11,6 @@ use replication::ReplicationState;
 use rand::Rng;
 use crate::metrics::RaftMetrics;
 
-
 #[derive(Debug)]
 pub struct Node {
     id: NodeId,
@@ -25,6 +24,7 @@ pub struct Node {
     vote_state: Option<VoteState>,
     nodes: Vec<NodeId>,
     replication_state: Option<ReplicationState>,
+    metrics: Option<RaftMetrics>,
 }
 
 impl Node {
@@ -32,6 +32,7 @@ impl Node {
         let mut rng = rand::thread_rng();
         // Random timeout between 300-600ms
         let timeout_ms = rng.gen_range(300..600);
+        let metrics = RaftMetrics::new(id).ok();
         
         Self {
             id,
@@ -45,9 +46,11 @@ impl Node {
             vote_state: None,
             nodes,
             replication_state: None,
+            metrics,
         }
     }
     pub fn new_with_timeout(id: NodeId, nodes: Vec<NodeId>, election_timeout: Duration) -> Self {
+        let metrics = RaftMetrics::new(id).ok();
         Self {
             id,
             current_term: 0,
@@ -60,6 +63,7 @@ impl Node {
             vote_state: None,
             nodes,
             replication_state: None,
+            metrics,
         }
     }
 
@@ -92,6 +96,10 @@ impl Node {
         self.log.last_term()
     }
 
+    pub fn metrics(&self) -> Option<&RaftMetrics> {
+        self.metrics.as_ref()
+    }
+
     // Role transitions
     pub fn become_candidate(&mut self) {
         self.current_term += 1;
@@ -105,6 +113,11 @@ impl Node {
         self.reset_election_timeout();
         self.vote_state = None;
         self.replication_state = Some(ReplicationState::new(&self.nodes, self.log.last_index()));
+
+        if let Some(metrics) = &self.metrics {
+            metrics.elections_won.inc();
+            tracing::info!(node_id = self.id, term = self.current_term, "Node became leader");
+        }
     }
 
     pub fn become_follower(&mut self, term: Term) {
@@ -132,7 +145,6 @@ impl Node {
     pub fn tick(&mut self) {
         match self.role {
             Role::Leader => {
-                println!("Node {} (Leader) sending heartbeats", self.id);
             }
             Role::Follower | Role::Candidate => {
                 if self.election_timeout_expired() {
@@ -153,6 +165,9 @@ impl Node {
 
         if req.term > self.current_term {
             self.become_follower(req.term);
+            if let Some(metrics) = &self.metrics {
+                metrics.current_term.set(req.term as i64);
+            }
         }
 
         let can_vote = self.voted_for.is_none() || self.voted_for == Some(req.candidate_id);
@@ -186,6 +201,9 @@ impl Node {
 
         if req.term > self.current_term {
             self.become_follower(req.term);
+            if let Some(metrics) = &self.metrics {
+                metrics.current_term.set(req.term as i64);
+            }
         }
 
         if !self.log.contains(req.prev_log_index, req.prev_log_term) {
@@ -225,6 +243,10 @@ impl Node {
     pub fn record_vote(&mut self) {
         if let Some(vote_state) = &mut self.vote_state {
             vote_state.record_vote();
+            if let Some(metrics) = &self.metrics {
+                metrics.votes_received.inc();
+                tracing::debug!(node_id = self.id, votes = vote_state.votes_received, "Vote recorded");
+            }
             if vote_state.is_winner() {
                 self.become_leader();
             }

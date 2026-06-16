@@ -7,14 +7,35 @@ mod types;
 mod log;
 mod server;
 mod client;
+mod metrics;
 
 use std::sync::{Arc, Mutex};
 use std::net::SocketAddr;
 use std::time::Duration;
 use tokio::time::interval;
+use tracing_subscriber::layer::SubscriberExt;
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
+    // Initialize tracing
+    println!("Main started!");
+    // let fmt_layer = tracing_subscriber::fmt::layer()
+    //     .with_writer(std::io::stdout)
+    //     .with_level(true);
+    // let filter = tracing_subscriber::EnvFilter::try_from_default_env()
+    //     .unwrap_or_else(|_| tracing_subscriber::EnvFilter::new("info"));
+    // let subscriber = tracing_subscriber::registry()
+    //     .with(filter)
+    //     .with(fmt_layer);
+    // tracing::subscriber::set_default(subscriber);
+
+    tracing_subscriber::fmt()
+        .with_max_level(tracing::Level::INFO)
+        .init();
+
+
+    tracing::info!("Starting Raft cluster with 3 nodes...");
+
     let nodes = vec![1, 2, 3];
     let addrs = vec![
         "127.0.0.1:50051",
@@ -27,8 +48,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .zip(addrs.iter())
         .map(|(id, addr)| (*id, addr.to_string()))
         .collect();
-
-    println!("Starting Raft cluster with 3 nodes...");
 
     let mut tasks = vec![];
 
@@ -58,7 +77,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             // Wait for servers to start
             tokio::time::sleep(Duration::from_millis(500)).await;
             
-            println!("Node {} ticker starting", node_id);
+            tracing::info!(node_id, "Node ticker starting");
 
             let mut interval = interval(Duration::from_millis(100));
             let mut client = client::RaftClient::new();
@@ -81,12 +100,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                         node.last_log_term(),
                     )
                 };
-
-                println!("Node {} - Leader: {}, Candidate: {}, Term: {}", node_id, is_leader, is_candidate, current_term);
-
-                // If candidate, send RequestVote to all followers
+    println!("Node {} - Leader: {}, Candidate: {}, Term: {}", node_id, is_leader, is_candidate, current_term);  // ADD THIS                // If candidate, send RequestVote to all followers
                 if is_candidate {
                     println!("Node {} sending RequestVote (term {})", node_id, current_term);
+                    tracing::debug!(node_id, current_term, "Candidate sending RequestVote");
                     for follower_id in &nodes_list {
                         if *follower_id == node_id {
                             continue;
@@ -109,16 +126,18 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                                 let mut node = node.lock().unwrap();
                                 if resp.vote_granted {
                                     node.record_vote();
-                                    println!(
-                                        "Node {} received vote from {} (term {})",
-                                        node_id, follower_id, current_term
+                                    tracing::debug!(
+                                        node_id,
+                                        voter = follower_id,
+                                        current_term,
+                                        "Vote received"
                                     );
                                 } else if resp.term > current_term {
                                     node.become_follower(resp.term);
                                 }
                             }
                             Err(e) => {
-                                println!("Failed to request vote from {}: {}", follower_id, e);
+                                tracing::trace!(node_id, follower = follower_id, error = %e, "Failed to request vote");
                             }
                         }
                     }
@@ -126,6 +145,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
                 // If leader, send heartbeats
                 if is_leader {
+                            println!("Node {} sending heartbeats (term {})", node_id, current_term);  // ADD THIS
                     for follower_id in &nodes_list {
                         if *follower_id == node_id {
                             continue;
@@ -148,17 +168,17 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                                         let mut node = node.lock().unwrap();
                                         if resp.success {
                                             node.record_append_entries_success(*follower_id, 0);
-                                            println!(
-                                                "Node {} sent heartbeat to {} (term {})",
-                                                node_id, follower_id, current_term
-                                            );
+                                            if let Some(metrics) = node.metrics() {
+                                                metrics.heartbeats_sent.inc();
+                                            }
+                                            tracing::trace!(node_id, follower = follower_id, term = current_term, "Heartbeat sent");
                                         } else if resp.term > current_term {
                                             node.become_follower(resp.term);
                                         }
                                     }
                                 }
                                 Err(e) => {
-                                    println!("Failed to send heartbeat to {}: {}", follower_id, e);
+                                    tracing::trace!(node_id, follower = follower_id, error = %e, "Failed to send heartbeat");
                                 }
                             }
                         }

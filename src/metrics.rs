@@ -1,7 +1,7 @@
 use prometheus::{Counter, Gauge, Registry, IntCounter, IntGauge};
 use std::sync::Arc;
 
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 pub struct RaftMetrics {
     pub elections_won: IntCounter,
     pub votes_received: IntCounter,

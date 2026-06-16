@@ -45,8 +45,6 @@ pub async fn start_server(
 ) -> Result<(), Box<dyn std::error::Error>> {
     let raft_service = RaftServiceImpl::new(node);
 
-    println!("Server listening on {}", addr);  // ADD THIS
-
     Server::builder()
         .add_service(RaftServiceServer::new(raft_service))
         .serve(addr)
