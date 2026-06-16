@@ -9,6 +9,7 @@ use crate::log::Log;
 use election::VoteState;
 use replication::ReplicationState;
 use rand::Rng;
+use crate::metrics::RaftMetrics;
 
 
 #[derive(Debug)]
