@@ -1,0 +1,18 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: raft
+  namespace: raft-system
+  labels:
+    app: raft
+spec:
+  clusterIP: None  # Headless service for StatefulSet
+  selector:
+    app: raft
+  ports:
+  - name: grpc
+    port: 50051
+    targetPort: grpc
+  - name: metrics
+    port: 9090
+    targetPort: metrics

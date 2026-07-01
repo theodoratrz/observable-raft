@@ -8,31 +8,19 @@ mod log;
 mod server;
 mod client;
 mod metrics;
+mod metrics_server;
 
 use std::sync::{Arc, Mutex};
 use std::net::SocketAddr;
 use std::time::Duration;
 use tokio::time::interval;
-use tracing_subscriber::layer::SubscriberExt;
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
     // Initialize tracing
-    println!("Main started!");
-    // let fmt_layer = tracing_subscriber::fmt::layer()
-    //     .with_writer(std::io::stdout)
-    //     .with_level(true);
-    // let filter = tracing_subscriber::EnvFilter::try_from_default_env()
-    //     .unwrap_or_else(|_| tracing_subscriber::EnvFilter::new("info"));
-    // let subscriber = tracing_subscriber::registry()
-    //     .with(filter)
-    //     .with(fmt_layer);
-    // tracing::subscriber::set_default(subscriber);
-
     tracing_subscriber::fmt()
         .with_max_level(tracing::Level::INFO)
         .init();
-
 
     tracing::info!("Starting Raft cluster with 3 nodes...");
 
@@ -50,6 +38,14 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .collect();
 
     let mut tasks = vec![];
+
+    // Spawn metrics server once
+    let metrics_handle = tokio::spawn(async {
+        if let Err(e) = metrics_server::start_metrics_server().await {
+            eprintln!("Metrics server error: {}", e);
+        }
+    });
+    tasks.push(metrics_handle);
 
     for (node_id, addr_str) in node_config {
         let node = Arc::new(Mutex::new(node::Node::new(node_id, nodes.clone())));
@@ -72,9 +68,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
         tasks.push(server_handle);
 
-        // Spawn ticker later (after small delay)
+        // Spawn ticker
         let ticker_handle = tokio::spawn(async move {
-            // Wait for servers to start
             tokio::time::sleep(Duration::from_millis(500)).await;
             
             tracing::info!(node_id, "Node ticker starting");
@@ -100,10 +95,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                         node.last_log_term(),
                     )
                 };
-    println!("Node {} - Leader: {}, Candidate: {}, Term: {}", node_id, is_leader, is_candidate, current_term);  // ADD THIS                // If candidate, send RequestVote to all followers
+
+                // If candidate, send RequestVote to all followers
                 if is_candidate {
-                    println!("Node {} sending RequestVote (term {})", node_id, current_term);
-                    tracing::debug!(node_id, current_term, "Candidate sending RequestVote");
+                    tracing::info!(node_id, current_term, "Candidate sending RequestVote");
                     for follower_id in &nodes_list {
                         if *follower_id == node_id {
                             continue;
@@ -145,7 +140,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
                 // If leader, send heartbeats
                 if is_leader {
-                            println!("Node {} sending heartbeats (term {})", node_id, current_term);  // ADD THIS
                     for follower_id in &nodes_list {
                         if *follower_id == node_id {
                             continue;
@@ -171,14 +165,14 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                                             if let Some(metrics) = node.metrics() {
                                                 metrics.heartbeats_sent.inc();
                                             }
-                                            tracing::trace!(node_id, follower = follower_id, term = current_term, "Heartbeat sent");
+                                            tracing::debug!(node_id, follower = follower_id, term = current_term, "Heartbeat sent");
                                         } else if resp.term > current_term {
                                             node.become_follower(resp.term);
                                         }
                                     }
                                 }
                                 Err(e) => {
-                                    tracing::trace!(node_id, follower = follower_id, error = %e, "Failed to send heartbeat");
+                                    tracing::debug!(node_id, follower = follower_id, error = %e, "Failed to send heartbeat");
                                 }
                             }
                         }
