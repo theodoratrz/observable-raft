@@ -17,7 +17,7 @@ spec:
       containers:
       - name: raft
         image: raft:latest
-        imagePullPolicy: Never  # Use local image for k3s
+        imagePullPolicy: Never  # local image, loaded via `docker save` + `k3s ctr images import`
         ports:
         - name: grpc
           containerPort: 50051
@@ -28,6 +28,20 @@ spec:
         env:
         - name: RUST_LOG
           value: "info"
+        # Consumed by entrypoint.sh to derive RAFT_NODE_ID (from the pod
+        # ordinal) and RAFT_PEERS (headless-service DNS names for every
+        # other replica). Must match `spec.replicas`, `spec.serviceName`,
+        # and `metadata.namespace` above.
+        - name: RAFT_REPLICAS
+          value: "3"
+        - name: RAFT_SERVICE_NAME
+          value: "raft"
+        - name: RAFT_NAMESPACE
+          value: "raft-system"
+        - name: RAFT_PORT
+          value: "50051"
+        - name: RAFT_METRICS_PORT
+          value: "9090"
         resources:
           requests:
             memory: "64Mi"
@@ -39,4 +53,9 @@ spec:
           tcpSocket:
             port: grpc
           initialDelaySeconds: 10
+          periodSeconds: 10
+        readinessProbe:
+          tcpSocket:
+            port: grpc
+          initialDelaySeconds: 5
           periodSeconds: 10

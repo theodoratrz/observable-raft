@@ -11,7 +11,7 @@ data:
     scrape_configs:
     - job_name: 'raft'
       static_configs:
-      - targets: ['raft-0.raft:9090', 'raft-1.raft:9090', 'raft-2.raft:9090']
+      - targets: ['raft-cluster-0.raft:9090', 'raft-cluster-1.raft:9090', 'raft-cluster-2.raft:9090']
 ---
 apiVersion: apps/v1
 kind: Deployment

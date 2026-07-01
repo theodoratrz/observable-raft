@@ -1,60 +1,65 @@
-apiVersion: v1
-kind: ConfigMap
-metadata:
-  name: grafana-datasource
-  namespace: raft-system
-data:
-  prometheus.yaml: |
-    apiVersion: 1
-    datasources:
-    - name: Prometheus
-      type: prometheus
-      url: http://prometheus:9090
-      isDefault: true
----
-apiVersion: apps/v1
-kind: Deployment
-metadata:
-  name: grafana
-  namespace: raft-system
-spec:
-  replicas: 1
-  selector:
-    matchLabels:
-      app: grafana
-  template:
-    metadata:
-      labels:
-        app: grafana
-    spec:
-      containers:
-      - name: grafana
-        image: grafana/grafana:latest
-        ports:
-        - containerPort: 3000
-        env:
-        - name: GF_SECURITY_ADMIN_PASSWORD
-          value: "admin"
-        - name: GF_SECURITY_ADMIN_USER
-          value: "admin"
-        volumeMounts:
-        - name: datasource
-          mountPath: /etc/grafana/provisioning/datasources
-      volumes:
-      - name: datasource
-        configMap:
-          name: grafana-datasource
----
-apiVersion: v1
-kind: Service
-metadata:
-  name: grafana
-  namespace: raft-system
-spec:
-  type: NodePort
-  selector:
-    app: grafana
-  ports:
-  - port: 3000
-    targetPort: 3000
-    nodePort: 30300
+Device: cuda  |  horizon k=5
+/usr/local/lib/python3.12/dist-packages/torch/utils/data/dataloader.py:424: UserWarning: This DataLoader will create 4 worker processes in total. Our suggested max number of worker in current system is 2, which is smaller than what this DataLoader is going to create. Please be aware that excessive worker creation might get DataLoader running slow or even freeze, lower the worker number to avoid potential slowness/freeze if necessary.
+  self.check_worker_number_rationality()
+  Class counts: [74555, 106493, 73702]  weights: [1.1390000581741333, 0.796999990940094, 1.1519999504089355]
+/usr/local/lib/python3.12/dist-packages/torch/utils/data/dataloader.py:432: UserWarning: This DataLoader will create 4 worker processes in total. Our suggested max number of worker in current system is 2, which is smaller than what this DataLoader is going to create. Please be aware that excessive worker creation might get DataLoader running slow or even freeze, lower the worker number to avoid potential slowness/freeze if necessary.
+  self.check_worker_number_rationality()
+Epoch   1/50 | train_loss=1.0569 acc=0.461 | val_loss=1.0004 | F1 down=0.290 stat=0.750 up=0.387 | 83.0s
+Epoch   2/50 | train_loss=1.0183 acc=0.506 | val_loss=0.9764 | F1 down=0.365 stat=0.738 up=0.361 | 88.4s
+Epoch   3/50 | train_loss=1.0106 acc=0.511 | val_loss=0.9719 | F1 down=0.378 stat=0.741 up=0.350 | 88.1s
+Epoch   4/50 | train_loss=1.0060 acc=0.514 | val_loss=0.9686 | F1 down=0.321 stat=0.741 up=0.402 | 89.5s
+Epoch   5/50 | train_loss=1.0023 acc=0.520 | val_loss=0.9611 | F1 down=0.340 stat=0.760 up=0.388 | 88.6s
+Epoch   6/50 | train_loss=0.9972 acc=0.528 | val_loss=0.9651 | F1 down=0.354 stat=0.742 up=0.408 | 88.5s
+Epoch   7/50 | train_loss=0.9894 acc=0.539 | val_loss=0.9659 | F1 down=0.321 stat=0.733 up=0.432 | 88.7s
+Epoch   8/50 | train_loss=0.9795 acc=0.551 | val_loss=0.9456 | F1 down=0.425 stat=0.760 up=0.419 | 89.1s
+Epoch   9/50 | train_loss=0.9700 acc=0.562 | val_loss=0.9617 | F1 down=0.425 stat=0.726 up=0.448 | 88.9s
+Epoch  10/50 | train_loss=0.9632 acc=0.569 | val_loss=0.9347 | F1 down=0.471 stat=0.754 up=0.441 | 89.3s
+Epoch  11/50 | train_loss=0.9568 acc=0.576 | val_loss=0.9600 | F1 down=0.468 stat=0.723 up=0.407 | 88.9s
+Epoch  12/50 | train_loss=0.9621 acc=0.571 | val_loss=0.9297 | F1 down=0.479 stat=0.766 up=0.455 | 88.8s
+Epoch  13/50 | train_loss=0.9305 acc=0.598 | val_loss=0.9017 | F1 down=0.507 stat=0.763 up=0.514 | 89.7s
+Epoch  14/50 | train_loss=0.9197 acc=0.606 | val_loss=0.9029 | F1 down=0.503 stat=0.775 up=0.499 | 89.9s
+Epoch  15/50 | train_loss=0.9115 acc=0.612 | val_loss=0.8899 | F1 down=0.525 stat=0.762 up=0.510 | 89.4s
+Epoch  16/50 | train_loss=0.9087 acc=0.612 | val_loss=0.8976 | F1 down=0.518 stat=0.767 up=0.502 | 89.4s
+Epoch  17/50 | train_loss=0.8989 acc=0.621 | val_loss=0.8792 | F1 down=0.556 stat=0.758 up=0.548 | 89.6s
+Epoch  18/50 | train_loss=0.8959 acc=0.623 | val_loss=0.9085 | F1 down=0.530 stat=0.718 up=0.543 | 89.5s
+Epoch  19/50 | train_loss=0.8933 acc=0.625 | val_loss=0.8713 | F1 down=0.543 stat=0.784 up=0.546 | 89.3s
+Epoch  20/50 | train_loss=0.8931 acc=0.627 | val_loss=0.8946 | F1 down=0.539 stat=0.740 up=0.548 | 89.6s
+Epoch  21/50 | train_loss=0.9002 acc=0.623 | val_loss=0.8734 | F1 down=0.551 stat=0.769 up=0.541 | 89.3s
+Epoch  22/50 | train_loss=0.9149 acc=0.608 | val_loss=0.8844 | F1 down=0.570 stat=0.747 up=0.521 | 89.0s
+Epoch  23/50 | train_loss=0.9152 acc=0.608 | val_loss=0.9051 | F1 down=0.516 stat=0.751 up=0.517 | 88.6s
+Epoch  24/50 | train_loss=0.9066 acc=0.614 | val_loss=0.8850 | F1 down=0.540 stat=0.759 up=0.520 | 89.2s
+Epoch  25/50 | train_loss=0.8977 acc=0.619 | val_loss=0.8670 | F1 down=0.558 stat=0.770 up=0.557 | 88.7s
+Epoch  26/50 | train_loss=0.9027 acc=0.617 | val_loss=0.9391 | F1 down=0.515 stat=0.698 up=0.511 | 88.7s
+Epoch  27/50 | train_loss=0.8884 acc=0.630 | val_loss=0.8680 | F1 down=0.573 stat=0.762 up=0.564 | 89.1s
+Epoch  28/50 | train_loss=0.8896 acc=0.629 | val_loss=0.8813 | F1 down=0.536 stat=0.766 up=0.524 | 88.7s
+Epoch  29/50 | train_loss=0.8905 acc=0.625 | val_loss=0.8638 | F1 down=0.553 stat=0.775 up=0.564 | 88.9s
+Epoch  30/50 | train_loss=0.8895 acc=0.625 | val_loss=0.8781 | F1 down=0.521 stat=0.767 up=0.520 | 88.9s
+Epoch  31/50 | train_loss=0.8906 acc=0.619 | val_loss=0.8771 | F1 down=0.541 stat=0.751 up=0.533 | 88.5s
+Epoch  32/50 | train_loss=0.8685 acc=0.645 | val_loss=0.8551 | F1 down=0.594 stat=0.760 up=0.580 | 89.4s
+Epoch  33/50 | train_loss=0.8538 acc=0.659 | val_loss=0.8391 | F1 down=0.603 stat=0.780 up=0.590 | 89.7s
+Epoch  34/50 | train_loss=0.8476 acc=0.664 | val_loss=0.8380 | F1 down=0.608 stat=0.768 up=0.604 | 90.1s
+Epoch  35/50 | train_loss=0.8443 acc=0.668 | val_loss=0.8364 | F1 down=0.616 stat=0.771 up=0.601 | 90.3s
+Epoch  36/50 | train_loss=0.8362 acc=0.674 | val_loss=0.8286 | F1 down=0.613 stat=0.782 up=0.607 | 90.3s
+Epoch  37/50 | train_loss=0.8312 acc=0.677 | val_loss=0.8220 | F1 down=0.621 stat=0.785 up=0.617 | 90.4s
+Epoch  38/50 | train_loss=0.8262 acc=0.680 | val_loss=0.8211 | F1 down=0.621 stat=0.784 up=0.617 | 91.1s
+Epoch  39/50 | train_loss=0.8222 acc=0.683 | val_loss=0.8187 | F1 down=0.627 stat=0.783 up=0.617 | 90.4s
+Epoch  40/50 | train_loss=0.8187 acc=0.685 | val_loss=0.8121 | F1 down=0.626 stat=0.792 up=0.630 | 91.6s
+Epoch  41/50 | train_loss=0.8148 acc=0.688 | val_loss=0.8286 | F1 down=0.623 stat=0.775 up=0.611 | 91.3s
+Epoch  42/50 | train_loss=0.8112 acc=0.691 | val_loss=0.8128 | F1 down=0.635 stat=0.792 up=0.614 | 91.3s
+Epoch  43/50 | train_loss=0.8076 acc=0.693 | val_loss=0.8076 | F1 down=0.641 stat=0.790 up=0.625 | 91.1s
+Epoch  44/50 | train_loss=0.8045 acc=0.695 | val_loss=0.8105 | F1 down=0.634 stat=0.797 up=0.624 | 91.2s
+Epoch  45/50 | train_loss=0.8028 acc=0.696 | val_loss=0.8101 | F1 down=0.633 stat=0.792 up=0.629 | 91.4s
+Epoch  46/50 | train_loss=0.7999 acc=0.698 | val_loss=0.8068 | F1 down=0.637 stat=0.798 up=0.626 | 90.9s
+Epoch  47/50 | train_loss=0.8008 acc=0.698 | val_loss=0.8053 | F1 down=0.636 stat=0.797 up=0.637 | 90.6s
+Epoch  48/50 | train_loss=0.8004 acc=0.698 | val_loss=0.8131 | F1 down=0.629 stat=0.795 up=0.621 | 90.5s
+Epoch  49/50 | train_loss=0.7923 acc=0.703 | val_loss=0.8073 | F1 down=0.633 stat=0.793 up=0.630 | 90.9s
+Epoch  50/50 | train_loss=0.7932 acc=0.702 | val_loss=0.8091 | F1 down=0.629 stat=0.800 up=0.631 | 90.3s
+
+Best checkpoint F1 — down=0.6361  stat=0.7975  up=0.6365
+Device: cuda  |  horizon k=10
+  Class counts: [87605, 80674, 86471]  weights: [0.968999981880188, 1.0529999732971191, 0.9819999933242798]
+/usr/local/lib/python3.12/dist-packages/torch/utils/data/dataloader.py:424: UserWarning: This DataLoader will create 4 worker processes in total. Our suggested max number of worker in current system is 2, which is smaller than what this DataLoader is going to create. Please be aware that excessive worker creation might get DataLoader running slow or even freeze, lower the worker number to avoid potential slowness/freeze if necessary.
+  self.check_worker_number_rationality()
+/usr/local/lib/python3.12/dist-packages/torch/utils/data/dataloader.py:432: UserWarning: This DataLoader will create 4 worker processes in total. Our suggested max number of worker in current system is 2, which is smaller than what this DataLoader is going to create. Please be aware that excessive worker creation might get DataLoader running slow or even freeze, lower the worker number to avoid potential slowness/freeze if necessary.
+  self.check_worker_number_rationality()
+Epoch   1/50 | train_loss=1.0481 acc=0.436 | val_loss=0.9966 | F1 down=0.403 stat=0.691 up=0.334 | 88.5s
