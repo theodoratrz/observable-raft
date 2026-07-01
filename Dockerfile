@@ -12,7 +12,9 @@ FROM debian:bookworm-slim
 RUN apt-get update && apt-get install -y ca-certificates && rm -rf /var/lib/apt/lists/*
 
 COPY --from=builder /app/target/release/raft /usr/local/bin/raft
+COPY entrypoint.sh /entrypoint.sh
+RUN chmod +x /entrypoint.sh
 
-EXPOSE 50051 50052 50053 9090
+EXPOSE 50051 9090
 
-CMD ["raft"]
+ENTRYPOINT ["/entrypoint.sh"]
