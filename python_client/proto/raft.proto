@@ -1,5 +1,4 @@
 syntax = "proto3";
-
 package raft;
 
 message RequestVote {
@@ -49,5 +48,7 @@ message StatusResponse {
 service RaftService {
   rpc RequestVoteRpc(RequestVote) returns (RequestVoteResponse);
   rpc AppendEntriesRpc(AppendEntries) returns (AppendEntriesResponse);
+  // Client-facing RPC: reports this node's view of the cluster.
+  // Not part of core Raft, used for observability/tooling (e.g. the Python client).
   rpc GetStatus(StatusRequest) returns (StatusResponse);
 }

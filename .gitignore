@@ -1,34 +1,19 @@
-# OS files
-.DS_Store
-Thumbs.db
+cat >> .gitignore << 'EOF'
 
-# Editor / IDE
-.vscode/
-.idea/
+# Rust build artifacts
+/target/
+**/*.rs.bk
+Cargo.lock.bak
 
-# Logs
-*.log
-
-# Environment variables / secrets
-.env
-.env.*
-
-# Build artifacts
-dist/
-build/
-target/
-
-# Temporary files
-*.tmp
-*.swp
-
-# Rust build output
-target/
-
-Cargo.lock
+# Python
+python_client/.venv/
+python_client/__pycache__/
+python_client/**/__pycache__/
 python_client/raft_pb2.py
 python_client/raft_pb2.pyi
 python_client/raft_pb2_grpc.py
-python_client/__pycache__/
-python_client/**/__pycache__/
 *.pyc
+
+# macOS
+.DS_Store
+EOF
