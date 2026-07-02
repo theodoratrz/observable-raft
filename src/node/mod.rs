@@ -25,6 +25,7 @@ pub struct Node {
     nodes: Vec<NodeId>,
     replication_state: Option<ReplicationState>,
     metrics: Option<RaftMetrics>,
+    leader_id: Option<NodeId>,
 }
 
 impl Node {
@@ -47,6 +48,7 @@ impl Node {
             nodes,
             replication_state: None,
             metrics,
+            leader_id: None,
         }
     }
     pub fn new_with_timeout(id: NodeId, nodes: Vec<NodeId>, election_timeout: Duration) -> Self {
@@ -64,6 +66,7 @@ impl Node {
             nodes,
             replication_state: None,
             metrics,
+            leader_id: None,
         }
     }
 
@@ -100,12 +103,35 @@ impl Node {
         self.metrics.as_ref()
     }
 
+    /// Snapshot of this node's view of the cluster, used by the client-facing
+    /// GetStatus RPC (role, term, commit index, and known leader).
+    pub fn status(&self) -> crate::raft::StatusResponse {
+        crate::raft::StatusResponse {
+            node_id: self.id,
+            role: match self.role {
+                Role::Follower => "follower".to_string(),
+                Role::Candidate => "candidate".to_string(),
+                Role::Leader => "leader".to_string(),
+            },
+            current_term: self.current_term,
+            commit_index: self.commit_index,
+            last_log_index: self.log.last_index(),
+            has_leader: self.leader_id.is_some(),
+            leader_id: self.leader_id.unwrap_or(0),
+        }
+    }
+
     // Role transitions
     pub fn become_candidate(&mut self) {
         self.current_term += 1;
         self.role = Role::Candidate;
         self.voted_for = Some(self.id);
         self.vote_state = Some(VoteState::new(self.nodes.clone()));
+        self.leader_id = None;
+        self.reset_election_timeout();
+        if let Some(metrics) = &self.metrics {
+            metrics.current_term.set(self.current_term as i64);
+        }
     }
 
     pub fn become_leader(&mut self) {
@@ -113,6 +139,7 @@ impl Node {
         self.reset_election_timeout();
         self.vote_state = None;
         self.replication_state = Some(ReplicationState::new(&self.nodes, self.log.last_index()));
+        self.leader_id = Some(self.id);
 
         if let Some(metrics) = &self.metrics {
             metrics.elections_won.inc();
@@ -126,6 +153,7 @@ impl Node {
         self.voted_for = None;
         self.vote_state = None;
         self.replication_state = None;
+        self.leader_id = None;
     }
 
     // State checks
@@ -204,6 +232,13 @@ impl Node {
             if let Some(metrics) = &self.metrics {
                 metrics.current_term.set(req.term as i64);
             }
+        } else if self.role != Role::Follower {
+            // Same term: another node already won this term's election and
+            // is sending valid heartbeats/entries. Step down without
+            // bumping the term.
+            self.role = Role::Follower;
+            self.vote_state = None;
+            self.replication_state = None;
         }
 
         if !self.log.contains(req.prev_log_index, req.prev_log_term) {
@@ -231,6 +266,7 @@ impl Node {
             self.commit_index = std::cmp::min(req.leader_commit, self.log.last_index());
         }
 
+        self.leader_id = Some(req.leader_id);
         self.reset_election_timeout();
 
         AppendEntriesResponse {

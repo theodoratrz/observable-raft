@@ -1,5 +1,4 @@
 syntax = "proto3";
-
 package raft;
 
 message RequestVote {
@@ -34,7 +33,22 @@ message AppendEntriesResponse {
   bool success = 2;
 }
 
+message StatusRequest {}
+
+message StatusResponse {
+  uint64 node_id = 1;
+  string role = 2;
+  uint64 current_term = 3;
+  uint64 commit_index = 4;
+  uint64 last_log_index = 5;
+  bool has_leader = 6;
+  uint64 leader_id = 7;
+}
+
 service RaftService {
   rpc RequestVoteRpc(RequestVote) returns (RequestVoteResponse);
   rpc AppendEntriesRpc(AppendEntries) returns (AppendEntriesResponse);
+  // Client-facing RPC: reports this node's view of the cluster.
+  // Not part of core Raft, used for observability/tooling (e.g. the Python client).
+  rpc GetStatus(StatusRequest) returns (StatusResponse);
 }
