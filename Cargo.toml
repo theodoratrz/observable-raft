@@ -14,6 +14,7 @@ rand = "0.8"
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt"] }
 prometheus = "0.13"
+hyper = { version = "0.14", features = ["full"] }
 
 [build-dependencies]
 tonic-build = "0.11"
