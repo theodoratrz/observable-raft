@@ -2,6 +2,7 @@ use tonic::{transport::Server, Request, Response, Status};
 use crate::raft::{
     raft_service_server::{RaftService, RaftServiceServer},
     AppendEntries, AppendEntriesResponse, RequestVote, RequestVoteResponse,
+    StatusRequest, StatusResponse,
 };
 use crate::node::Node;
 use std::sync::{Arc, Mutex};
@@ -36,6 +37,14 @@ impl RaftService for RaftServiceImpl {
         let mut node = self.node.lock().unwrap();
         let resp = node.handle_append_entries(&req);
         Ok(Response::new(resp))
+    }
+
+    async fn get_status(
+        &self,
+        _request: Request<StatusRequest>,
+    ) -> Result<Response<StatusResponse>, Status> {
+        let node = self.node.lock().unwrap();
+        Ok(Response::new(node.status()))
     }
 }
 

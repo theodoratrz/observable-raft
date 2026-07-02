@@ -1,24 +1,46 @@
-use prometheus::TextEncoder;
+use prometheus::{Encoder, TextEncoder};
 use hyper::{Body, Response, Server, Request};
 use std::convert::Infallible;
+use std::net::SocketAddr;
+use std::sync::{Arc, Mutex};
+use crate::node::Node;
 
-pub async fn start_metrics_server() -> Result<(), Box<dyn std::error::Error>> {
-    let make_svc = hyper::service::make_service_fn(|_conn| async {
-        Ok::<_, Infallible>(hyper::service::service_fn(|_req: Request<Body>| async {
-            // For now, just return empty metrics
-            let response = Response::builder()
-                .header("Content-Type", "text/plain; charset=utf-8")
-                .body(Body::from("# Metrics\n"))
-                .unwrap();
-            Ok::<_, Infallible>(response)
-        }))
+/// Serves this node's Prometheus registry at `/metrics` on `addr`.
+pub async fn start_metrics_server(
+    node: Arc<Mutex<Node>>,
+    addr: SocketAddr,
+) -> Result<(), Box<dyn std::error::Error>> {
+    let make_svc = hyper::service::make_service_fn(move |_conn| {
+        let node = node.clone();
+        async move {
+            Ok::<_, Infallible>(hyper::service::service_fn(move |_req: Request<Body>| {
+                let node = node.clone();
+                async move {
+                    let encoder = TextEncoder::new();
+                    let metric_families = {
+                        let node = node.lock().unwrap();
+                        node.metrics().map(|m| m.gather()).unwrap_or_default()
+                    };
+
+                    let mut buffer = Vec::new();
+                    if let Err(e) = encoder.encode(&metric_families, &mut buffer) {
+                        tracing::error!(error = %e, "Failed to encode metrics");
+                    }
+
+                    let response = Response::builder()
+                        .header("Content-Type", encoder.format_type())
+                        .body(Body::from(buffer))
+                        .unwrap();
+                    Ok::<_, Infallible>(response)
+                }
+            }))
+        }
     });
 
-    let addr = ([127, 0, 0, 1], 9090).into();
     let server = Server::bind(&addr).serve(make_svc);
-    
-    println!("Metrics server listening on http://{}", addr);
-    
+
+    tracing::info!(%addr, "Metrics server listening");
+
     server.await?;
     Ok(())
 }
