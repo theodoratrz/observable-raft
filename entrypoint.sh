@@ -9,6 +9,7 @@ fi
 
 REPLICAS="${RAFT_REPLICAS:-3}"
 SVC="${RAFT_SERVICE_NAME:-raft}"
+STS="${RAFT_STATEFULSET_NAME:-raft-cluster}"
 NS="${RAFT_NAMESPACE:-raft-system}"
 PORT="${RAFT_PORT:-50051}"
 
@@ -18,7 +19,7 @@ PEERS=""
 i=0
 while [ "$i" -lt "$REPLICAS" ]; do
   ID=$((i + 1))
-  ADDR="${SVC}-${i}.${SVC}.${NS}.svc.cluster.local:${PORT}"
+  ADDR="${STS}-${i}.${SVC}.${NS}.svc.cluster.local:${PORT}"
   if [ -z "$PEERS" ]; then
     PEERS="${ID}=${ADDR}"
   else

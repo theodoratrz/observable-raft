@@ -85,6 +85,10 @@ resource "kubernetes_stateful_set" "raft" {
             name  = "RAFT_METRICS_PORT"
             value = tostring(var.metrics_port)
           }
+          env {
+            name  = "RAFT_STATEFULSET_NAME"
+            value = "raft-cluster"
+          }
 
           resources {
             requests = {
