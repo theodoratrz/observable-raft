@@ -25,5 +25,10 @@ target/
 # Rust build output
 target/
 
-# Cargo lock (optional)
 Cargo.lock
+python_client/raft_pb2.py
+python_client/raft_pb2.pyi
+python_client/raft_pb2_grpc.py
+python_client/__pycache__/
+python_client/**/__pycache__/
+*.pyc
