@@ -1,0 +1,194 @@
+# Observable Raft
+
+A Raft consensus implementation in Rust, deployed as a 3-node StatefulSet on
+Kubernetes (k3d), instrumented with Prometheus, visualized in Grafana, and
+observable via an async Python gRPC client.
+
+Written to explore three things at once: distributed consensus, production-grade
+observability, and infrastructure-as-code — end-to-end in one project rather
+than as three unrelated demos.
+
+<p align="center">
+  <img src="docs/screenshots/grafana-dashboard.png" width="800" alt="Grafana dashboard showing current term, elections won, votes received, and heartbeats sent per node"/>
+</p>
+
+## What it does
+
+- **Raft state machine** — leader election with randomized timeouts, log
+  replication, term arbitration, and follower catch-up. Pure state machine in
+  `src/node/`, no I/O; RPC transport lives in `src/server.rs` / `src/client.rs`.
+- **gRPC transport** — three RPCs defined in `src/raft.proto`:
+  `RequestVoteRpc` and `AppendEntriesRpc` for the internal protocol, plus
+  `GetStatus` as a client-facing read-only RPC for tooling.
+- **Observability** — every node exposes `raft_current_term`,
+  `raft_elections_won`, `raft_votes_received`, `raft_heartbeats_sent` on
+  `/metrics` (Prometheus text format). A Grafana dashboard is auto-provisioned
+  from `grafana-dashboard.json` via ConfigMap.
+- **Deployment** — same 11-resource stack expressed two ways: raw manifests in
+  `k8s/*.yaml` (applied by `scripts/deploy-k3s.sh`) and a Terraform module in
+  `terraform/` using the `hashicorp/kubernetes` provider.
+- **Async Python client** — `python_client/monitor.py` polls every node's
+  `GetStatus` concurrently with `asyncio.gather`, rendering a live status
+  table with `rich`.
+
+## Architecture
+<pre>
+┌───────────────────────────────────────────────┐
+             │                    k3d cluster                │
+             │                                               │
+             │  ┌───────────┐  ┌───────────┐  ┌───────────┐  │
+             │  │raft-cluster│  │raft-cluster│ │raft-cluster│ │
+             │  │    -0     │◄─┤    -1     │◄─┤    -2     │  │
+             │  │  (Rust)   ├─►│  (Rust)   ├─►│  (Rust)   │  │
+             │  └─────┬─────┘  └─────┬─────┘  └─────┬─────┘  │
+             │        │/metrics      │/metrics      │/metrics│
+             │        └──────────────┴──────────────┘        │
+             │                       │                       │
+             │                 ┌─────▼──────┐                │
+             │                 │ Prometheus │                │
+             │                 └─────┬──────┘                │
+             │                       │                       │
+             │                 ┌─────▼──────┐                │
+             │                 │  Grafana   │                │
+             │                 └─────┬──────┘                │
+             └───────────────────────┼───────────────────────┘
+                                     │ NodePort 30300
+                                     │
+                                ┌────▼────┐
+                                │ Browser │
+                                └─────────┘
+</pre>
+
+Each Raft node runs as one pod in a StatefulSet. Pods discover each other via a
+headless Service (`raft-cluster-<N>.raft.raft-system.svc.cluster.local`) — see
+`entrypoint.sh`, which derives `RAFT_NODE_ID` from the pod ordinal and builds
+`RAFT_PEERS` from the Service DNS.
+
+## Running it
+
+### Local (no cluster required)
+
+Runs a 3-node cluster in one process on `127.0.0.1:50051-50053`. Good for
+iterating.
+
+```bash
+cargo run
+```
+
+In another terminal:
+
+```bash
+curl -s localhost:9090/metrics | grep raft_
+```
+
+### Python client
+
+```bash
+cd python_client
+python3 -m venv .venv && source .venv/bin/activate
+pip install -r requirements.txt
+./generate.sh                # regenerates gRPC stubs from ../src/raft.proto
+python3 monitor.py
+```
+
+<p align="center">
+  <img src="docs/screenshots/monitor.png" width="700" alt="Live monitor table showing all three nodes, one leader, two followers, agreeing on the same leader"/>
+</p>
+
+The concurrency is real:
+
+```python
+async def get_cluster_status(self) -> list[NodeStatus]:
+    return await asyncio.gather(*(c.get_status() for c in self.clients))
+```
+
+Three `GetStatus` calls in flight simultaneously; wall time bounded by the
+slowest node (or the 1s per-call timeout), not the sum of them.
+
+### k3d deployment
+
+```bash
+brew install k3d
+k3d cluster create raft
+./scripts/deploy-k3s.sh
+```
+
+The script builds the image, imports it into k3d's containerd (`docker build`'s
+cache isn't visible to k3d otherwise), applies all manifests, and loads
+`grafana-dashboard.json` into a ConfigMap.
+
+Access:
+
+```bash
+kubectl -n raft-system port-forward svc/grafana 3000:3000       # admin/admin
+kubectl -n raft-system port-forward svc/prometheus 9090:9090
+kubectl -n raft-system port-forward raft-cluster-0 50051:50051  # for python_client/monitor.py
+```
+
+Verify the cluster is healthy:
+
+```bash
+kubectl -n raft-system get pods
+kubectl -n raft-system logs raft-cluster-0 | head -3
+```
+
+The first log line should read
+`entrypoint: RAFT_NODE_ID=1 RAFT_PEERS=1=raft-cluster-0.raft...`.
+
+<p align="center">
+  <img src="docs/screenshots/raft-startup.png" width="800" alt="cargo run output showing candidate election and leader elected"/>
+</p>
+
+### Terraform
+
+Same stack as `k8s/*.yaml`, expressed as native `kubernetes_*` resources
+against the `hashicorp/kubernetes` provider. Manages the K8s objects on top
+of an already-running cluster; doesn't provision k3d or build the image.
+
+```bash
+cd terraform
+terraform init
+terraform plan     # 11 resources, no drift from k8s manifests
+```
+
+`terraform apply` requires either destroying the kubectl-managed stack first
+or importing existing resources into state — see `DEPLOYMENT.md`.
+
+## Layout
+
+<pre>
+src/
+├── main.rs              # dual-mode entrypoint (local 3-node cluster / single node per process)
+├── raft.proto           # RequestVoteRpc, AppendEntriesRpc, GetStatus
+├── node/
+│   ├── mod.rs           # Raft state machine — pure, no I/O
+│   ├── election.rs      # VoteState / majority tracking
+│   └── replication.rs   # per-follower next_index / match_index
+├── log.rs               # in-memory log
+├── server.rs            # tonic gRPC service impl
+├── client.rs            # gRPC client wrapper
+├── metrics.rs           # RaftMetrics registry
+└── metrics_server.rs    # hyper HTTP server for /metrics
+k8s/                     # StatefulSet, Services, Prometheus, Grafana, ConfigMaps
+terraform/               # Same stack as k8s/ but as Terraform HCL
+scripts/deploy-k3s.sh    # Build image, import into k3d, apply manifests
+python_client/           # Async gRPC client + live monitor
+entrypoint.sh            # Pod-ordinal → RAFT_NODE_ID + RAFT_PEERS
+</pre>
+## Notes
+
+- **Local vs k3d modes** — `main.rs` picks based on `RAFT_NODE_ID`. Absent, it
+  spins up three nodes in one process for `cargo run`. Present, it runs as one
+  node addressed by `RAFT_PEERS`. `entrypoint.sh` bridges the two.
+- **Randomized election timeouts** — 300–600ms range, essential to break
+  symmetric candidacy across pods that start simultaneously.
+- **Startup jitter** — during pod startup, DNS may not resolve for a few
+  seconds, causing brief bursts of failed elections in the logs before a
+  leader is elected cleanly. Fine, but a real fix would add per-call gRPC
+  timeouts in `client.rs`.
+
+## Requirements
+
+- Rust (stable), Docker, kubectl, k3d, Terraform (optional), Python 3.10+
+- macOS or Linux — `entrypoint.sh` is POSIX sh; k3s itself is Linux-only,
+  which is why k3d (k3s-in-Docker) is used on macOS
