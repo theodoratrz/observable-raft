@@ -21,10 +21,9 @@ impl RaftClient {
         node_id: u64,
         addr: &str,
     ) -> Result<&mut RaftServiceClient<Channel>, Box<dyn std::error::Error>> {
-        if !self.clients.contains_key(&node_id) {
+        if let std::collections::hash_map::Entry::Vacant(e) = self.clients.entry(node_id) {
             let channel = Channel::from_shared(addr.to_string())?.connect().await?;
-            self.clients
-                .insert(node_id, RaftServiceClient::new(channel));
+            e.insert(RaftServiceClient::new(channel));
         }
 
         Ok(self.clients.get_mut(&node_id).unwrap())

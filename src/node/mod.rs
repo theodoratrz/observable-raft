@@ -51,6 +51,7 @@ impl Node {
             leader_id: None,
         }
     }
+    #[allow(dead_code)]
     pub fn new_with_timeout(id: NodeId, nodes: Vec<NodeId>, election_timeout: Duration) -> Self {
         let metrics = RaftMetrics::new(id).ok();
         Self {
@@ -71,6 +72,7 @@ impl Node {
     }
 
     // Getters
+    #[allow(dead_code)]
     pub fn id(&self) -> NodeId {
         self.id
     }
@@ -83,10 +85,12 @@ impl Node {
         self.role
     }
 
+    #[allow(dead_code)]
     pub fn voted_for(&self) -> Option<NodeId> {
         self.voted_for
     }
 
+    #[allow(dead_code)]
     pub fn commit_index(&self) -> u64 {
         self.commit_index
     }
@@ -251,7 +255,7 @@ impl Node {
             };
         }
 
-        if req.entries.len() > 0 {
+        if !req.entries.is_empty() {
             let first_new_index = req.prev_log_index + 1;
 
             if let Some(existing) = self.log.get(first_new_index) {
@@ -296,6 +300,7 @@ impl Node {
         }
     }
 
+    #[allow(dead_code)]
     pub fn build_append_entries_for(&self, follower_id: NodeId) -> Option<AppendEntries> {
         if !self.is_leader() {
             return None;
@@ -306,7 +311,7 @@ impl Node {
 
         let next_idx = repl.next_index_for(follower_idx);
 
-        let prev_log_index = if next_idx > 1 { next_idx - 1 } else { 0 };
+        let prev_log_index = next_idx.saturating_sub(1);
         let prev_log_term = if prev_log_index > 0 {
             self.log.get(prev_log_index).map(|e| e.term).unwrap_or(0) // CHANGED: .term
         } else {
@@ -339,7 +344,7 @@ impl Node {
         let follower_idx = repl.get_node_index(follower_id, &self.nodes)?;
 
         let next_idx = repl.next_index_for(follower_idx);
-        let prev_log_index = if next_idx > 1 { next_idx - 1 } else { 0 };
+        let prev_log_index = next_idx.saturating_sub(1);
         let prev_log_term = if prev_log_index > 0 {
             self.log.get(prev_log_index).map(|e| e.term).unwrap_or(0) // CHANGED: .term
         } else {
@@ -366,6 +371,7 @@ impl Node {
     }
 
     // Process failed AppendEntries response from follower
+    #[allow(dead_code)]
     pub fn record_append_entries_failure(&mut self, follower_id: NodeId) {
         if let Some(repl) = &mut self.replication_state {
             if let Some(idx) = repl.get_node_index(follower_id, &self.nodes) {

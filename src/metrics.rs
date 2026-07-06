@@ -1,4 +1,4 @@
-use prometheus::{Counter, Gauge, IntCounter, IntGauge, Registry};
+use prometheus::{IntCounter, IntGauge, Registry};
 use std::sync::Arc;
 
 #[derive(Clone, Debug)]
@@ -7,6 +7,7 @@ pub struct RaftMetrics {
     pub votes_received: IntCounter,
     pub heartbeats_sent: IntCounter,
     pub current_term: IntGauge,
+    #[allow(dead_code)]
     pub node_id: IntGauge,
     registry: Arc<Registry>,
 }

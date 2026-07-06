@@ -25,6 +25,7 @@ impl ReplicationState {
         }
     }
 
+    #[allow(dead_code)]
     pub fn decrement_next_index(&mut self, node_idx: usize) {
         if node_idx < self.next_index.len() && self.next_index[node_idx] > 1 {
             self.next_index[node_idx] -= 1;
@@ -37,6 +38,7 @@ impl ReplicationState {
     }
 
     // NEW: get match index for a follower
+    #[allow(dead_code)]
     pub fn match_index_for(&self, node_idx: usize) -> u64 {
         self.match_index.get(node_idx).copied().unwrap_or(0)
     }
