@@ -1,0 +1,122 @@
+# Deployment
+
+This project ships the **same Kubernetes stack expressed two ways**:
+
+- `k8s/*.yaml` — raw manifests, applied by `scripts/deploy-k3s.sh`.
+- `terraform/` — the same objects as native `kubernetes_*` resources on the
+  `hashicorp/kubernetes` provider.
+
+Both target an **already-running cluster** and both create the *same* named
+objects (namespace `raft-system`, StatefulSet `raft-cluster`, the `raft`
+Service, and the Prometheus/Grafana Deployments, Services, and ConfigMaps).
+Pick **one** — running both against the same cluster will collide on those
+names. Neither path provisions the cluster itself or builds the container
+image; that is done separately (see [Building the image](#building-the-image)).
+
+## Prerequisites
+
+- A running Kubernetes cluster and a kubeconfig that reaches it. On macOS this
+  is typically [k3d](https://k3d.io) (k3s-in-Docker); on Linux, k3s directly.
+- `kubectl`, `docker`, and — for the Terraform path — `terraform >= 1.5`.
+
+## Building the image
+
+Terraform and the manifests both reference the image `raft:latest`, but neither
+builds it. Build it and make it visible to the cluster's container runtime
+first:
+
+```bash
+# Build
+docker build -t raft:latest .
+
+# Make it available to the cluster runtime:
+#   k3d:
+k3d image import raft:latest -c raft
+#   k3s (Linux):
+docker save raft:latest | sudo k3s ctr images import -
+```
+
+`scripts/deploy-k3s.sh` does this build-and-import step for you before applying
+the manifests.
+
+## Path A — kubectl manifests (quickest)
+
+```bash
+./scripts/deploy-k3s.sh
+```
+
+The script builds the image, imports it into the cluster runtime, applies every
+manifest in `k8s/`, loads `grafana-dashboard.json` into a ConfigMap, restarts
+Grafana to pick it up, and waits for the StatefulSet to become ready.
+
+## Path B — Terraform
+
+Terraform manages the Kubernetes objects on top of a cluster that is already
+running and an image that is already built and imported.
+
+```bash
+cd terraform
+terraform init
+terraform plan     # ~11 resources, matching the k8s/ manifests
+terraform apply
+```
+
+Useful variables (all have working defaults in `variables.tf`):
+
+| Variable | Default | Notes |
+| --- | --- | --- |
+| `kubeconfig_path` | `~/.kube/config` | k3s writes its own to `/etc/rancher/k3s/k3s.yaml` |
+| `kube_context` | `null` | uses the current context when null |
+| `namespace` | `raft-system` | |
+| `raft_replicas` | `3` | one gRPC node per pod |
+| `raft_image` | `raft:latest` | must already be present in the cluster runtime |
+| `grafana_admin_password` | `admin` | override via `TF_VAR_grafana_admin_password` for anything beyond a local demo |
+| `grafana_node_port` | `30300` | |
+
+Override at apply time or in a `terraform.tfvars` file (git-ignored):
+
+```bash
+terraform apply -var 'raft_replicas=5' -var 'grafana_admin_password=…'
+```
+
+### Switching from kubectl-managed to Terraform-managed
+
+Because both paths create the same named objects, Terraform's `apply` will fail
+if the objects already exist from `kubectl apply` (Terraform doesn't own them in
+its state). You have two options:
+
+1. **Tear down the kubectl stack first**, then let Terraform recreate it:
+
+   ```bash
+   kubectl delete namespace raft-system   # removes everything in it
+   cd terraform && terraform apply
+   ```
+
+2. **Import the existing objects into Terraform state** instead of recreating
+   them, e.g.:
+
+   ```bash
+   terraform import kubernetes_namespace.raft raft-system
+   terraform import kubernetes_stateful_set.raft raft-system/raft-cluster
+   terraform import kubernetes_service.raft raft-system/raft
+   # …repeat for the Prometheus/Grafana resources
+   ```
+
+## Accessing the stack
+
+```bash
+kubectl -n raft-system get pods
+kubectl -n raft-system port-forward svc/grafana 3000:3000       # http://localhost:3000 (admin/admin)
+kubectl -n raft-system port-forward svc/prometheus 9090:9090    # http://localhost:9090
+kubectl -n raft-system port-forward raft-cluster-0 50051:50051  # for python_client/monitor.py
+```
+
+## Tearing down
+
+```bash
+# Path A
+kubectl delete namespace raft-system
+
+# Path B
+cd terraform && terraform destroy
+```
