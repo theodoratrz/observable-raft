@@ -2,18 +2,18 @@ pub mod raft {
     tonic::include_proto!("raft");
 }
 
-mod node;
-mod types;
-mod log;
-mod server;
 mod client;
+mod log;
 mod metrics;
 mod metrics_server;
+mod node;
+mod server;
+mod types;
 
-use std::sync::{Arc, Mutex};
-use std::net::SocketAddr;
-use std::time::Duration;
 use std::collections::HashMap;
+use std::net::SocketAddr;
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
 use tokio::time::interval;
 
 #[tokio::main]
@@ -117,11 +117,7 @@ async fn run_local_cluster() -> Result<(), Box<dyn std::error::Error>> {
     tracing::info!("Starting Raft cluster with 3 nodes...");
 
     let nodes = vec![1, 2, 3];
-    let addrs = [
-        "127.0.0.1:50051",
-        "127.0.0.1:50052",
-        "127.0.0.1:50053",
-    ];
+    let addrs = ["127.0.0.1:50051", "127.0.0.1:50052", "127.0.0.1:50053"];
     let metrics_ports = [9090u16, 9091, 9092];
 
     let node_config: Vec<(u64, String)> = nodes
@@ -153,7 +149,12 @@ async fn run_local_cluster() -> Result<(), Box<dyn std::error::Error>> {
             }
         }));
 
-        tasks.push(spawn_ticker(node, node_id, nodes.clone(), addrs_map.clone()));
+        tasks.push(spawn_ticker(
+            node,
+            node_id,
+            nodes.clone(),
+            addrs_map.clone(),
+        ));
     }
 
     for task in tasks {
@@ -273,7 +274,12 @@ fn spawn_ticker(
                                     if let Some(metrics) = node.metrics() {
                                         metrics.heartbeats_sent.inc();
                                     }
-                                    tracing::debug!(node_id, follower = follower_id, term = current_term, "Heartbeat sent");
+                                    tracing::debug!(
+                                        node_id,
+                                        follower = follower_id,
+                                        term = current_term,
+                                        "Heartbeat sent"
+                                    );
                                 } else if resp.term > current_term {
                                     node.become_follower(resp.term);
                                 }
