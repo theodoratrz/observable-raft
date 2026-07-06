@@ -9,7 +9,7 @@ observability, and infrastructure-as-code — end-to-end in one project rather
 than as three unrelated demos.
 
 <p align="center">
-  <img src="docs/screenshots/grafana-dashboard.png" width="800" alt="Grafana dashboard showing current term, elections won, votes received, and heartbeats sent per node"/>
+  <img src="docs/screenshots/grafana-dashboards.png" width="800" alt="Grafana dashboard showing current term, elections won, votes received, and heartbeats sent per node"/>
 </p>
 
 ## What it does
@@ -134,10 +134,6 @@ kubectl -n raft-system logs raft-cluster-0 | head -3
 
 The first log line should read
 `entrypoint: RAFT_NODE_ID=1 RAFT_PEERS=1=raft-cluster-0.raft...`.
-
-<p align="center">
-  <img src="docs/screenshots/raft-startup.png" width="800" alt="cargo run output showing candidate election and leader elected"/>
-</p>
 
 ### Terraform
 
