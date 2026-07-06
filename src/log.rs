@@ -8,11 +8,15 @@ pub struct Log {
 
 impl Log {
     pub fn new() -> Self {
-        Self { entries: Vec::new() }
+        Self {
+            entries: Vec::new(),
+        }
     }
 
     pub fn get(&self, index: u64) -> Option<&LogEntry> {
-        if index == 0 { return None; }
+        if index == 0 {
+            return None;
+        }
         self.entries.get(index as usize - 1)
     }
 
@@ -55,15 +59,15 @@ mod tests {
         let mut log = Log::new();
         let index1 = log.append(1, b"command1".to_vec());
         let index2 = log.append(1, b"command2".to_vec());
-        
+
         assert_eq!(index1, 1);
         assert_eq!(index2, 2);
-        
+
         let entry1 = log.get(index1).unwrap();
         assert_eq!(entry1.term, 1);
         assert_eq!(entry1.command, b"command1");
         assert_eq!(entry1.index, index1);
-        
+
         let entry2 = log.get(index2).unwrap();
         assert_eq!(entry2.term, 1);
         assert_eq!(entry2.command, b"command2");
@@ -76,7 +80,7 @@ mod tests {
         log.append(1, b"command1".to_vec());
         log.append(1, b"command2".to_vec());
         log.append(1, b"command3".to_vec());
-        
+
         log.truncate_from(3);
         assert!(log.get(3).is_none());
         assert!(log.get(4).is_none());
@@ -87,7 +91,7 @@ mod tests {
         let mut log = Log::new();
         log.append(1, b"cmd".to_vec());
         log.append(2, b"cmd".to_vec());
-        
+
         assert!(log.contains(0, 0));
         assert!(log.contains(1, 1));
         assert!(!log.contains(1, 2));
@@ -99,7 +103,7 @@ mod tests {
         let mut log = Log::new();
         assert_eq!(log.last_index(), 0);
         assert_eq!(log.last_term(), 0);
-        
+
         log.append(3, b"cmd".to_vec());
         assert_eq!(log.last_index(), 1);
         assert_eq!(log.last_term(), 3);

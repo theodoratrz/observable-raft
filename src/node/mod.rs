@@ -3,13 +3,13 @@ pub mod replication;
 
 use std::time::{Duration, Instant};
 
+use crate::log::Log;
+use crate::metrics::RaftMetrics;
 use crate::raft::{AppendEntries, AppendEntriesResponse, RequestVote, RequestVoteResponse};
 use crate::types::*;
-use crate::log::Log;
 use election::VoteState;
-use replication::ReplicationState;
 use rand::Rng;
-use crate::metrics::RaftMetrics;
+use replication::ReplicationState;
 
 #[derive(Debug)]
 pub struct Node {
@@ -34,7 +34,7 @@ impl Node {
         // Random timeout between 300-600ms
         let timeout_ms = rng.gen_range(300..600);
         let metrics = RaftMetrics::new(id).ok();
-        
+
         Self {
             id,
             current_term: 0,
@@ -143,7 +143,11 @@ impl Node {
 
         if let Some(metrics) = &self.metrics {
             metrics.elections_won.inc();
-            tracing::info!(node_id = self.id, term = self.current_term, "Node became leader");
+            tracing::info!(
+                node_id = self.id,
+                term = self.current_term,
+                "Node became leader"
+            );
         }
     }
 
@@ -172,8 +176,7 @@ impl Node {
     // Main tick loop
     pub fn tick(&mut self) {
         match self.role {
-            Role::Leader => {
-            }
+            Role::Leader => {}
             Role::Follower | Role::Candidate => {
                 if self.election_timeout_expired() {
                     self.become_candidate();
@@ -252,13 +255,14 @@ impl Node {
             let first_new_index = req.prev_log_index + 1;
 
             if let Some(existing) = self.log.get(first_new_index) {
-                if existing.term != req.entries[0].term {  // CHANGED: .term instead of .term()
+                if existing.term != req.entries[0].term {
+                    // CHANGED: .term instead of .term()
                     self.log.truncate_from(first_new_index);
                 }
             }
 
             for entry in &req.entries {
-                self.log.append(entry.term, entry.command.clone());  // CHANGED: .term and .command (fields)
+                self.log.append(entry.term, entry.command.clone()); // CHANGED: .term and .command (fields)
             }
         }
 
@@ -275,13 +279,16 @@ impl Node {
         }
     }
 
-
     pub fn record_vote(&mut self) {
         if let Some(vote_state) = &mut self.vote_state {
             vote_state.record_vote();
             if let Some(metrics) = &self.metrics {
                 metrics.votes_received.inc();
-                tracing::debug!(node_id = self.id, votes = vote_state.votes_received, "Vote recorded");
+                tracing::debug!(
+                    node_id = self.id,
+                    votes = vote_state.votes_received,
+                    "Vote recorded"
+                );
             }
             if vote_state.is_winner() {
                 self.become_leader();
@@ -298,10 +305,10 @@ impl Node {
         let follower_idx = repl.get_node_index(follower_id, &self.nodes)?;
 
         let next_idx = repl.next_index_for(follower_idx);
-        
+
         let prev_log_index = if next_idx > 1 { next_idx - 1 } else { 0 };
         let prev_log_term = if prev_log_index > 0 {
-            self.log.get(prev_log_index).map(|e| e.term).unwrap_or(0)  // CHANGED: .term
+            self.log.get(prev_log_index).map(|e| e.term).unwrap_or(0) // CHANGED: .term
         } else {
             0
         };
@@ -334,7 +341,7 @@ impl Node {
         let next_idx = repl.next_index_for(follower_idx);
         let prev_log_index = if next_idx > 1 { next_idx - 1 } else { 0 };
         let prev_log_term = if prev_log_index > 0 {
-            self.log.get(prev_log_index).map(|e| e.term).unwrap_or(0)  // CHANGED: .term
+            self.log.get(prev_log_index).map(|e| e.term).unwrap_or(0) // CHANGED: .term
         } else {
             0
         };
@@ -370,7 +377,7 @@ impl Node {
 
 #[cfg(test)]
 mod tests {
-        use super::*;
+    use super::*;
     use std::thread::sleep;
 
     #[test]
@@ -408,8 +415,8 @@ mod tests {
         let mut node = Node::new(1, nodes);
         node.become_candidate();
         assert_eq!(node.role(), Role::Candidate);
-        node.record_vote();  
-        assert_eq!(node.role(), Role::Leader);  
+        node.record_vote();
+        assert_eq!(node.role(), Role::Leader);
     }
 
     #[test]
@@ -498,8 +505,8 @@ mod tests {
         assert_eq!(ae.prev_log_index, 0);
         assert_eq!(ae.prev_log_term, 0);
         assert_eq!(ae.entries.len(), 3);
-        assert_eq!(ae.entries[0].command, b"cmd1");  // CHANGED: .command (field)
-        assert_eq!(ae.entries[2].command, b"cmd3");  // CHANGED: .command (field)
+        assert_eq!(ae.entries[0].command, b"cmd1"); // CHANGED: .command (field)
+        assert_eq!(ae.entries[2].command, b"cmd3"); // CHANGED: .command (field)
     }
 
     #[test]
@@ -518,7 +525,7 @@ mod tests {
 
         let ae2 = leader.build_append_entries_for(2).unwrap();
         assert_eq!(ae2.entries.len(), 1);
-        assert_eq!(ae2.entries[0].command, b"cmd3");  // CHANGED
+        assert_eq!(ae2.entries[0].command, b"cmd3"); // CHANGED
         assert_eq!(ae2.prev_log_index, 2);
 
         let ae3 = leader.build_append_entries_for(3).unwrap();

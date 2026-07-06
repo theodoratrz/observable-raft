@@ -9,7 +9,7 @@ pub struct VoteState {
 impl VoteState {
     pub fn new(nodes: Vec<NodeId>) -> Self {
         Self {
-            votes_received: 1,  // vote for self
+            votes_received: 1, // vote for self
             nodes,
         }
     }
@@ -32,29 +32,29 @@ mod tests {
     fn test_vote_state_majority() {
         let nodes = vec![1, 2, 3];
         let mut state = VoteState::new(nodes);
-        
+
         // Start with 1 vote (self)
         assert_eq!(state.votes_received, 1);
-        assert!(!state.is_winner());  // 1 < 2, not majority
+        assert!(!state.is_winner()); // 1 < 2, not majority
 
         // Receive vote from follower 1: now have 2 votes
         state.record_vote();
         assert_eq!(state.votes_received, 2);
-        assert!(state.is_winner());  // 2 >= 2, majority! Changed from false to true
+        assert!(state.is_winner()); // 2 >= 2, majority! Changed from false to true
     }
 
     #[test]
     fn test_vote_state_even_cluster() {
         let nodes = vec![1, 2, 3, 4];
         let mut state = VoteState::new(nodes);
-        
+
         // majority in 4-node = (4/2)+1 = 3 votes
-        assert!(!state.is_winner());  // 1 < 3
-        
-        state.record_vote();  // 2 votes
-        assert!(!state.is_winner());  // 2 < 3
-        
-        state.record_vote();  // 3 votes
-        assert!(state.is_winner());  // 3 >= 3, majority!
+        assert!(!state.is_winner()); // 1 < 3
+
+        state.record_vote(); // 2 votes
+        assert!(!state.is_winner()); // 2 < 3
+
+        state.record_vote(); // 3 votes
+        assert!(state.is_winner()); // 3 >= 3, majority!
     }
 }

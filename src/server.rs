@@ -1,11 +1,11 @@
-use tonic::{transport::Server, Request, Response, Status};
+use crate::node::Node;
 use crate::raft::{
     raft_service_server::{RaftService, RaftServiceServer},
-    AppendEntries, AppendEntriesResponse, RequestVote, RequestVoteResponse,
-    StatusRequest, StatusResponse,
+    AppendEntries, AppendEntriesResponse, RequestVote, RequestVoteResponse, StatusRequest,
+    StatusResponse,
 };
-use crate::node::Node;
 use std::sync::{Arc, Mutex};
+use tonic::{transport::Server, Request, Response, Status};
 
 pub struct RaftServiceImpl {
     node: Arc<Mutex<Node>>,
@@ -19,7 +19,8 @@ impl RaftServiceImpl {
 
 #[tonic::async_trait]
 impl RaftService for RaftServiceImpl {
-    async fn request_vote_rpc(  // CHANGED: request_vote_rpc
+    async fn request_vote_rpc(
+        // CHANGED: request_vote_rpc
         &self,
         request: Request<RequestVote>,
     ) -> Result<Response<RequestVoteResponse>, Status> {
@@ -29,7 +30,8 @@ impl RaftService for RaftServiceImpl {
         Ok(Response::new(resp))
     }
 
-    async fn append_entries_rpc(  // CHANGED: append_entries_rpc
+    async fn append_entries_rpc(
+        // CHANGED: append_entries_rpc
         &self,
         request: Request<AppendEntries>,
     ) -> Result<Response<AppendEntriesResponse>, Status> {

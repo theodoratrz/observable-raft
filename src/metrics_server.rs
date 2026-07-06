@@ -1,9 +1,9 @@
+use crate::node::Node;
+use hyper::{Body, Request, Response, Server};
 use prometheus::{Encoder, TextEncoder};
-use hyper::{Body, Response, Server, Request};
 use std::convert::Infallible;
 use std::net::SocketAddr;
 use std::sync::{Arc, Mutex};
-use crate::node::Node;
 
 /// Serves this node's Prometheus registry at `/metrics` on `addr`.
 pub async fn start_metrics_server(

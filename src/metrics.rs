@@ -1,4 +1,4 @@
-use prometheus::{Counter, Gauge, Registry, IntCounter, IntGauge};
+use prometheus::{Counter, Gauge, IntCounter, IntGauge, Registry};
 use std::sync::Arc;
 
 #[derive(Clone, Debug)]
