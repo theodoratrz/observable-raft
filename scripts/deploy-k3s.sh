@@ -42,12 +42,10 @@ kubectl rollout restart deployment/grafana -n "$NAMESPACE"
 echo "==> Waiting for the raft StatefulSet to become ready"
 kubectl rollout status statefulset/raft-cluster -n "$NAMESPACE" --timeout=120s
 
-cat <<EOF
 
-Done. Useful commands:
-  kubectl -n $NAMESPACE get pods -w
-  kubectl -n $NAMESPACE logs raft-cluster-0 -f
-  kubectl -n $NAMESPACE port-forward svc/grafana 3000:3000     # http://localhost:3000 (admin/admin)
-  kubectl -n $NAMESPACE port-forward svc/prometheus 9090:9090  # http://localhost:9090
-  kubectl -n $NAMESPACE port-forward raft-cluster-0 50051:50051  # for the Python client
-EOF
+  # kubectl -n $NAMESPACE get pods -w
+  # kubectl -n $NAMESPACE logs raft-cluster-0 -f
+  # kubectl -n $NAMESPACE port-forward svc/grafana 3000:3000     # http://localhost:3000 (admin/admin)
+  # kubectl -n $NAMESPACE port-forward svc/prometheus 9090:9090  # http://localhost:9090
+  # kubectl -n $NAMESPACE port-forward raft-cluster-0 50051:50051  # for the Python client
+
