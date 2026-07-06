@@ -34,29 +34,29 @@ than as three unrelated demos.
 ## Architecture
 <pre>
 ┌───────────────────────────────────────────────┐
-             │                    k3d cluster                │
-             │                                               │
-             │  ┌───────────┐  ┌───────────┐  ┌───────────┐  │
-             │  │raft-cluster│  │raft-cluster│ │raft-cluster│ │
-             │  │    -0     │◄─┤    -1     │◄─┤    -2     │  │
-             │  │  (Rust)   ├─►│  (Rust)   ├─►│  (Rust)   │  │
-             │  └─────┬─────┘  └─────┬─────┘  └─────┬─────┘  │
-             │        │/metrics      │/metrics      │/metrics│
-             │        └──────────────┴──────────────┘        │
-             │                       │                       │
-             │                 ┌─────▼──────┐                │
-             │                 │ Prometheus │                │
-             │                 └─────┬──────┘                │
-             │                       │                       │
-             │                 ┌─────▼──────┐                │
-             │                 │  Grafana   │                │
-             │                 └─────┬──────┘                │
-             └───────────────────────┼───────────────────────┘
-                                     │ NodePort 30300
-                                     │
-                                ┌────▼────┐
-                                │ Browser │
-                                └─────────┘
+│                    k3d cluster                │
+│                                               │
+│  ┌───────────┐  ┌───────────┐  ┌───────────┐  │
+│  │raft-cluster│  │raft-cluster│ │raft-cluster│ │
+│  │    -0     │◄─┤    -1     │◄─┤    -2     │  │
+│  │  (Rust)   ├─►│  (Rust)   ├─►│  (Rust)   │  │
+│  └─────┬─────┘  └─────┬─────┘  └─────┬─────┘  │
+│        │/metrics      │/metrics      │/metrics│
+│        └──────────────┴──────────────┘        │
+│                       │                       │
+│                 ┌─────▼──────┐                │
+│                 │ Prometheus │                │
+│                 └─────┬──────┘                │
+│                       │                       │
+│                 ┌─────▼──────┐                │
+│                 │  Grafana   │                │
+│                 └─────┬──────┘                │
+└───────────────────────┼───────────────────────┘
+                        │ NodePort 30300
+                        │
+                  ┌────▼────┐
+                  │ Browser │
+                  └─────────┘
 </pre>
 
 Each Raft node runs as one pod in a StatefulSet. Pods discover each other via a
@@ -78,7 +78,7 @@ cargo run
 In another terminal:
 
 ```bash
-curl -s localhost:9090/metrics | grep raft_
+curl -s localhost:9090/metrics 
 ```
 
 ### Python client
@@ -192,3 +192,4 @@ entrypoint.sh            # Pod-ordinal → RAFT_NODE_ID + RAFT_PEERS
 - Rust (stable), Docker, kubectl, k3d, Terraform (optional), Python 3.10+
 - macOS or Linux — `entrypoint.sh` is POSIX sh; k3s itself is Linux-only,
   which is why k3d (k3s-in-Docker) is used on macOS
+
