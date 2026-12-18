@@ -53,7 +53,7 @@ async def start(nodes: dict[int, FakeNode]):
     return servers, addrs
 
 
-def args_for(addrs, rate=200, duration=0.5, deadline=1.0):
+def args_for(addrs, rate=200, duration=0.5, deadline=1.0, events=False, slow_ms=100.0):
     return argparse.Namespace(
         nodes=[f"{i}={a}" for i, a in addrs.items()],
         rate=rate,
@@ -61,6 +61,8 @@ def args_for(addrs, rate=200, duration=0.5, deadline=1.0):
         deadline=deadline,
         attempt_timeout=deadline,
         max_in_flight=1000,
+        events=events,
+        slow_ms=slow_ms,
     )
 
 
@@ -72,6 +74,16 @@ async def run_quiet(args):
 
 
 class LoadgenTests(unittest.IsolatedAsyncioTestCase):
+    async def asyncSetUp(self):
+        # IsolatedAsyncioTestCase runs the loop in asyncio debug mode, which
+        # records a stack trace for every Future, reading .py sources through
+        # linecache on the event loop. When a source is slow to read (here:
+        # grpc's .py files evicted by iCloud, because imports only use the
+        # .pyc) that read blocked the loop for 0.6-0.8s, twice, inside the
+        # timed window, and requests failed their 1s deadline. loadgen itself
+        # runs with debug off (asyncio.run), so the tests do too.
+        asyncio.get_running_loop().set_debug(False)
+
     async def test_follows_leader_hint(self):
         nodes = {1: FakeNode("follower", leader_id=3), 2: FakeNode("follower", leader_id=3), 3: FakeNode("leader")}
         servers, addrs = await start(nodes)
@@ -81,10 +93,27 @@ class LoadgenTests(unittest.IsolatedAsyncioTestCase):
             await asyncio.gather(*(s.stop(None) for s in servers))
         self.assertEqual(summary["failed"], 0, summary["failure_reasons"])
         self.assertEqual(summary["ok"], summary["sent"])
-        # Only the first request should need a redirect; later ones go
-        # straight to the remembered leader.
-        self.assertLessEqual(summary["redirects"], 5)
-        self.assertGreater(nodes[3].calls, 0)
+        # Every write ends at the leader exactly once; every visit to a
+        # follower is counted as a redirect. (How many requests are already
+        # in flight before the first redirect completes depends on
+        # scheduling, so the count itself is not asserted here; see
+        # test_remembers_leader_after_redirect.)
+        self.assertEqual(nodes[3].calls, summary["sent"])
+        self.assertEqual(summary["redirects"], nodes[1].calls + nodes[2].calls)
+
+    async def test_remembers_leader_after_redirect(self):
+        nodes = {1: FakeNode("follower", leader_id=3), 2: FakeNode("follower", leader_id=3), 3: FakeNode("leader")}
+        servers, addrs = await start(nodes)
+        cluster = loadgen.Cluster(addrs, attempt_timeout=1.0)
+        stats = loadgen.Stats()
+        try:
+            results = [await cluster.write(b"x", time.monotonic() + 1.0, stats) for _ in range(3)]
+        finally:
+            await cluster.close()
+            await asyncio.gather(*(s.stop(None) for s in servers))
+        self.assertEqual(results, ["ok"] * 3)
+        self.assertEqual(stats.redirects, 1)  # only the first write is redirected
+        self.assertEqual((nodes[1].calls, nodes[2].calls, nodes[3].calls), (1, 0, 3))
 
     async def test_unavailable_node_is_skipped(self):
         nodes = {1: FakeNode("down"), 2: FakeNode("leader")}
@@ -132,6 +161,40 @@ class LoadgenTests(unittest.IsolatedAsyncioTestCase):
         self.assertLess(elapsed, 1.5)
         self.assertGreaterEqual(summary["latency_ms"]["p50"], 300)
         self.assertEqual(lines[-1]["type"], "summary")
+
+
+    async def test_events_record_failures_and_slow_requests_only(self):
+        slow = FakeNode("leader", delay=0.15)
+        servers, addrs = await start({1: slow})
+        try:
+            summary, lines = await run_quiet(args_for(addrs, rate=20, duration=0.5, events=True, slow_ms=100))
+        finally:
+            await asyncio.gather(*(s.stop(None) for s in servers))
+        events = [line for line in lines if line["type"] == "event"]
+        self.assertEqual(len(events), summary["sent"])  # every request took ~150ms
+        self.assertTrue(all(e["outcome"] == "ok" and e["latency_ms"] >= 100 for e in events))
+        self.assertEqual([e["sched"] for e in events], sorted(e["sched"] for e in events))
+
+    async def test_no_events_without_flag(self):
+        servers, addrs = await start({1: FakeNode("timeout")})
+        try:
+            _, lines = await run_quiet(args_for(addrs, rate=20, duration=0.5, events=False))
+        finally:
+            await asyncio.gather(*(s.stop(None) for s in servers))
+        self.assertFalse([line for line in lines if line["type"] == "event"])
+
+
+class EventFilterTests(unittest.TestCase):
+    # The fast/slow split is tested on the pure function: whether a real
+    # request takes under 100ms depends on the machine, not on the code.
+    def test_failures_and_slow_requests_only(self):
+        self.assertFalse(loadgen.is_event("ok", 0.099, 0.1))
+        self.assertTrue(loadgen.is_event("ok", 0.101, 0.1))
+        self.assertTrue(loadgen.is_event("server_timeout", 0.001, 0.1))
+        self.assertTrue(loadgen.is_event("client_in_flight_cap", 0.0, 0.1))
+
+    def test_nothing_without_events_flag(self):
+        self.assertFalse(loadgen.is_event("server_timeout", 5.0, None))
 
 
 class PercentileTests(unittest.TestCase):

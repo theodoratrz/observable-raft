@@ -19,6 +19,9 @@ Each request is one logical client write:
 
 Output (stdout, one JSON object per line):
 - {"type": "second", ...} per-second counts, for chaos timelines;
+- {"type": "event", ...} with --events: one line per request that failed or
+  took longer than --slow-ms, with its scheduled wall-clock time (ms
+  precision), for measuring disruption windows in chaos runs;
 - {"type": "summary", ...} at the end: totals, achieved rate, latency
   percentiles of successful writes, failures by reason.
 
@@ -58,6 +61,7 @@ class Stats:
     per_second_latency_max: dict = field(default_factory=dict)
     redirects: int = 0
     skipped_in_flight_cap: int = 0
+    events: list = field(default_factory=list)  # (scheduled_wall, latency_s, outcome)
 
 
 def percentile(sorted_values: list[float], p: float) -> float | None:
@@ -125,13 +129,20 @@ class Cluster:
         await asyncio.gather(*(c.close() for c in self.channels.values()))
 
 
-async def one_request(cluster, n, scheduled, t0, deadline_s, stats, sem):
+def is_event(reason: str, latency_s: float, slow_s: float | None) -> bool:
+    """With --events (slow_s set), a request is logged if it failed or was slow."""
+    return slow_s is not None and (reason != "ok" or latency_s > slow_s)
+
+
+async def one_request(cluster, n, scheduled, t0, deadline_s, stats, sem, wall0=0.0, slow_s=None):
     second = int(scheduled - t0)
     try:
         reason = await cluster.write(f"load-{n}".encode(), scheduled + deadline_s, stats)
     finally:
         sem.release()
     latency = time.monotonic() - scheduled
+    if is_event(reason, latency, slow_s):
+        stats.events.append((wall0 + (scheduled - t0), latency, reason))
     if reason == "ok":
         stats.ok[second] += 1
         stats.ok_latencies.append(latency)
@@ -153,6 +164,7 @@ async def run(args) -> dict:
     sem = asyncio.Semaphore(args.max_in_flight)
     tasks = set()
     interval = 1.0 / args.rate
+    slow_s = args.slow_ms / 1000 if args.events else None
     total = int(args.rate * args.duration)
     wall_start = time.time()
     t0 = time.monotonic()
@@ -168,13 +180,17 @@ async def run(args) -> dict:
             if sem.locked():
                 # The client itself is saturated; record it rather than
                 # silently sending less than the requested rate.
+                if slow_s is not None:
+                    stats.events.append((wall_start + (scheduled - t0), 0.0, "client_in_flight_cap"))
                 stats.skipped_in_flight_cap += 1
                 stats.failed[second] += 1
                 stats.reasons["client_in_flight_cap"] += 1
                 stats.per_second_reasons[second]["client_in_flight_cap"] += 1
                 continue
             await sem.acquire()
-            task = asyncio.create_task(one_request(cluster, n, scheduled, t0, args.deadline, stats, sem))
+            task = asyncio.create_task(
+                one_request(cluster, n, scheduled, t0, args.deadline, stats, sem, wall_start, slow_s)
+            )
             tasks.add(task)
             task.add_done_callback(tasks.discard)
         send_elapsed = time.monotonic() - t0
@@ -194,6 +210,14 @@ async def run(args) -> dict:
             "failed": stats.failed[s],
             "reasons": dict(stats.per_second_reasons.get(s, {})),
             "max_latency_ms": round(stats.per_second_latency_max.get(s, 0.0) * 1000, 2),
+        }))
+
+    for wall, latency, outcome in sorted(stats.events):
+        print(json.dumps({
+            "type": "event",
+            "sched": round(wall, 3),
+            "latency_ms": round(latency * 1000, 2),
+            "outcome": outcome,
         }))
 
     lat = sorted(stats.ok_latencies)
@@ -224,6 +248,8 @@ async def run(args) -> dict:
             "deadline_s": args.deadline,
             "attempt_timeout_s": args.attempt_timeout,
             "max_in_flight": args.max_in_flight,
+            "events": args.events,
+            "slow_ms": args.slow_ms,
             "nodes": args.nodes,
         },
         "client": {
@@ -245,6 +271,8 @@ def main() -> None:
     parser.add_argument("--deadline", type=float, default=2.0, help="end-to-end budget per write, seconds")
     parser.add_argument("--attempt-timeout", type=float, default=1.5, help="gRPC deadline per attempt, seconds")
     parser.add_argument("--max-in-flight", type=int, default=2000)
+    parser.add_argument("--events", action="store_true", help="log each failed or slow request")
+    parser.add_argument("--slow-ms", type=float, default=100.0, help="'slow' threshold for --events")
     args = parser.parse_args()
     if args.rate <= 0 or args.duration <= 0:
         parser.error("--rate and --duration must be positive")
