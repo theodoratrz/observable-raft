@@ -89,6 +89,16 @@ resource "kubernetes_stateful_set" "raft" {
             name  = "RAFT_STATEFULSET_NAME"
             value = "raft-cluster"
           }
+          # term, votedFor and the log are fsync'd here; survives pod restarts.
+          env {
+            name  = "RAFT_DATA_DIR"
+            value = "/data"
+          }
+
+          volume_mount {
+            name       = "raft-data"
+            mount_path = "/data"
+          }
 
           resources {
             requests = {
@@ -115,6 +125,20 @@ resource "kubernetes_stateful_set" "raft" {
             }
             initial_delay_seconds = 5
             period_seconds        = 10
+          }
+        }
+      }
+    }
+
+    volume_claim_template {
+      metadata {
+        name = "raft-data"
+      }
+      spec {
+        access_modes = ["ReadWriteOnce"]
+        resources {
+          requests = {
+            storage = var.raft_data_volume_size
           }
         }
       }

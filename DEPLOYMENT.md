@@ -39,6 +39,19 @@ docker save raft:latest | sudo k3s ctr images import -
 `scripts/deploy-k3s.sh` does this build-and-import step for you before applying
 the manifests.
 
+## Persistent state
+
+Each Raft pod mounts a PersistentVolumeClaim (`raft-data-raft-cluster-N`,
+1Gi, the cluster's default storage class) at `/data`, and the node fsyncs
+its term, vote and log there. The claims outlive the pods: deleting a pod
+keeps its state; `kubectl delete namespace raft-system` (or deleting the
+PVCs) erases it.
+
+`volumeClaimTemplates` cannot be changed on an existing StatefulSet. If you
+deployed a version from before persistence was added, delete the StatefulSet
+first (`kubectl -n raft-system delete statefulset raft-cluster`), then
+re-run the deploy.
+
 ## Path A — kubectl manifests (quickest)
 
 ```bash

@@ -15,6 +15,8 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import dataclasses
+import json
 import os
 
 from rich.console import Console
@@ -60,10 +62,14 @@ def render_table(statuses: list[NodeStatus]) -> Table:
     return table
 
 
-async def watch(addresses: list[str], interval: float, once: bool) -> None:
+async def watch(addresses: list[str], interval: float, once: bool, as_json: bool = False) -> None:
     cluster = RaftCluster(addresses)
     console = Console()
     try:
+        if as_json:
+            statuses = await cluster.get_cluster_status()
+            print(json.dumps([dataclasses.asdict(s) for s in statuses]))
+            return
         if once:
             statuses = await cluster.get_cluster_status()
             console.print(render_table(statuses))
@@ -88,9 +94,10 @@ def main() -> None:
     )
     parser.add_argument("--interval", type=float, default=1.0, help="Seconds between polls")
     parser.add_argument("--once", action="store_true", help="Poll once and exit instead of watching")
+    parser.add_argument("--json", action="store_true", help="Poll once and print JSON (for scripts)")
     args = parser.parse_args()
 
-    asyncio.run(watch(args.nodes, args.interval, args.once))
+    asyncio.run(watch(args.nodes, args.interval, args.once, args.json))
 
 
 if __name__ == "__main__":

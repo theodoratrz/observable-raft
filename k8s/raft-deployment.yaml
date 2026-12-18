@@ -44,6 +44,12 @@ spec:
           value: "50051"
         - name: RAFT_METRICS_PORT
           value: "9090"
+        # term, votedFor and the log are fsync'd here; survives pod restarts.
+        - name: RAFT_DATA_DIR
+          value: "/data"
+        volumeMounts:
+        - name: raft-data
+          mountPath: /data
         resources:
           requests:
             memory: "64Mi"
@@ -61,3 +67,12 @@ spec:
             port: grpc
           initialDelaySeconds: 5
           periodSeconds: 10
+  volumeClaimTemplates:
+  - metadata:
+      name: raft-data
+    spec:
+      accessModes: ["ReadWriteOnce"]
+      # k3s/k3d default storage class (local-path provisioner).
+      resources:
+        requests:
+          storage: 1Gi

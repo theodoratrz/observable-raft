@@ -4,12 +4,14 @@ use prometheus::{Encoder, TextEncoder};
 use std::convert::Infallible;
 use std::net::SocketAddr;
 use std::sync::{Arc, Mutex};
+use tokio_util::sync::CancellationToken;
 
 /// Serves this node's Prometheus registry at `/metrics` on `addr`.
 pub async fn start_metrics_server(
     node: Arc<Mutex<Node>>,
     addr: SocketAddr,
-) -> Result<(), Box<dyn std::error::Error>> {
+    shutdown: CancellationToken,
+) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     let make_svc = hyper::service::make_service_fn(move |_conn| {
         let node = node.clone();
         async move {
@@ -19,6 +21,7 @@ pub async fn start_metrics_server(
                     let encoder = TextEncoder::new();
                     let metric_families = {
                         let node = node.lock().unwrap();
+                        node.refresh_gauges();
                         node.metrics().map(|m| m.gather()).unwrap_or_default()
                     };
 
@@ -37,7 +40,9 @@ pub async fn start_metrics_server(
         }
     });
 
-    let server = Server::bind(&addr).serve(make_svc);
+    let server = Server::try_bind(&addr)?
+        .serve(make_svc)
+        .with_graceful_shutdown(async move { shutdown.cancelled().await });
 
     tracing::info!(%addr, "Metrics server listening");
 

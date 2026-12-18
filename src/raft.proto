@@ -31,6 +31,10 @@ message AppendEntries {
 message AppendEntriesResponse {
   uint64 term = 1;
   bool success = 2;
+  // The follower's last log index. On a rejection the leader jumps
+  // next_index back to last_log_index + 1 instead of stepping back one entry
+  // per round, so a follower that is far behind catches up in one round trip.
+  uint64 last_log_index = 3;
 }
 
 message StatusRequest {}
@@ -45,10 +49,38 @@ message StatusResponse {
   uint64 leader_id = 7;
 }
 
+message ProposeRequest {
+  bytes command = 1;
+}
+
+enum ProposeResult {
+  PROPOSE_RESULT_UNSPECIFIED = 0;
+  // Committed: stored on a majority of nodes.
+  PROPOSE_OK = 1;
+  // This node is not the leader. See has_leader / leader_id for a hint.
+  PROPOSE_NOT_LEADER = 2;
+  // Not committed within the server's propose timeout. Outcome unknown: the
+  // entry may still commit later.
+  PROPOSE_TIMEOUT = 3;
+  // This node lost leadership before the entry committed. Outcome unknown.
+  PROPOSE_LEADERSHIP_LOST = 4;
+}
+
+message ProposeResponse {
+  ProposeResult result = 1;
+  uint64 index = 2;
+  uint64 term = 3;
+  bool has_leader = 4;
+  uint64 leader_id = 5;
+}
+
 service RaftService {
   rpc RequestVoteRpc(RequestVote) returns (RequestVoteResponse);
   rpc AppendEntriesRpc(AppendEntries) returns (AppendEntriesResponse);
   // Client-facing RPC: reports this node's view of the cluster.
   // Not part of core Raft, used for observability/tooling (e.g. the Python client).
   rpc GetStatus(StatusRequest) returns (StatusResponse);
+  // Client-facing write: appends `command` to the replicated log and returns
+  // once it is committed (or fails). Must be sent to the leader.
+  rpc Propose(ProposeRequest) returns (ProposeResponse);
 }

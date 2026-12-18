@@ -71,6 +71,13 @@ class RaftNodeClient:
                 error=e.details() or str(e.code()),
             )
 
+    async def propose(self, command: bytes) -> raft_pb2.ProposeResponse:
+        """Sends a write. Raises grpc.aio.AioRpcError on transport failures
+        (node unreachable, deadline exceeded); any answer from the node,
+        including NOT_LEADER, is returned as a ProposeResponse."""
+        stub = await self._ensure_channel()
+        return await stub.Propose(raft_pb2.ProposeRequest(command=command), timeout=self.timeout)
+
     async def close(self) -> None:
         if self._channel is not None:
             await self._channel.close()

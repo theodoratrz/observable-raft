@@ -14,15 +14,26 @@ than as three unrelated demos.
 
 ## What it does
 
-- **Raft state machine** — leader election with randomized timeouts, log
-  replication, term arbitration, and follower catch-up. Pure state machine in
-  `src/node/`, no I/O; RPC transport lives in `src/server.rs` / `src/client.rs`.
-- **gRPC transport** — three RPCs defined in `src/raft.proto`:
-  `RequestVoteRpc` and `AppendEntriesRpc` for the internal protocol, plus
-  `GetStatus` as a client-facing read-only RPC for tooling.
-- **Observability** — every node exposes `raft_current_term`,
-  `raft_elections_won`, `raft_votes_received`, `raft_heartbeats_sent` on
-  `/metrics` (Prometheus text format). A Grafana dashboard is auto-provisioned
+- **Raft state machine**: leader election with randomized timeouts, log
+  replication with commit on majority acknowledgement (only for entries from
+  the leader's own term, Raft §5.4.2), conflict truncation, and follower
+  catch-up. Pure state machine in `src/node/`, no network I/O; RPC transport
+  lives in `src/server.rs` / `src/client.rs`.
+- **Durable state**: `currentTerm`, `votedFor` and the log are fsync'd to
+  `RAFT_DATA_DIR` before the node replies to any RPC (`src/storage.rs`), so a
+  restarted node keeps its vote and its entries. On Kubernetes each pod gets a
+  PersistentVolumeClaim.
+- **gRPC transport**: four RPCs defined in `src/raft.proto`.
+  `RequestVoteRpc` and `AppendEntriesRpc` for the internal protocol;
+  `GetStatus` (read-only) and `Propose` (write: returns once the entry is
+  committed on a majority, or reports NOT_LEADER / TIMEOUT / LEADERSHIP_LOST)
+  for clients.
+- **Observability**: every node exposes on `/metrics` (Prometheus text format)
+  election counters, `raft_current_term`, `raft_is_leader`,
+  `raft_leader_known`, `raft_commit_index`, write counters and latency
+  (`raft_proposals_total{result}`, `raft_propose_duration_seconds`),
+  per-peer RPC latency and errors, and fsync latency
+  (`raft_storage_sync_seconds`). A Grafana dashboard is auto-provisioned
   from `grafana-dashboard.json` via ConfigMap.
 - **Deployment** — same 11-resource stack expressed two ways: raw manifests in
   `k8s/*.yaml` (applied by `scripts/deploy-k3s.sh`) and a Terraform module in
@@ -75,10 +86,16 @@ iterating.
 cargo run
 ```
 
+In-memory by default. To persist state across restarts:
+
+```bash
+RAFT_DATA_DIR=./data cargo run     # node N stores into ./data/node-N
+```
+
 In another terminal:
 
 ```bash
-curl -s localhost:9090/metrics 
+curl -s localhost:9090/metrics
 ```
 
 ### Python client
@@ -150,17 +167,38 @@ terraform plan     # 11 resources, no drift from k8s manifests
 `terraform apply` requires either destroying the kubectl-managed stack first
 or importing existing resources into state — see `DEPLOYMENT.md`.
 
+## Verifying it
+
+```bash
+cargo test                              # unit tests + two 3-node gRPC cluster tests
+./scripts/verify-persistence.sh follower 50   # against k3d: delete a follower pod,
+./scripts/verify-persistence.sh leader 50     # check it restores its term and log
+```
+
+`verify-persistence.sh` writes COUNT entries through the leader, records the
+victim pod's term and last log index, deletes the pod, and checks the
+`Restored persistent Raft state` line the recreated pod logs. Needs the
+Python venv from the section above.
+
+Writes from the command line (follows NOT_LEADER hints to the leader):
+
+```bash
+kubectl -n raft-system port-forward pod/raft-cluster-0 50061:50051 &   # likewise -1 → 50062, -2 → 50063
+cd python_client && python3 propose.py --nodes 1=127.0.0.1:50061 2=127.0.0.1:50062 3=127.0.0.1:50063 --count 10
+```
+
 ## Layout
 
 <pre>
 src/
 ├── main.rs              # dual-mode entrypoint (local 3-node cluster / single node per process)
-├── raft.proto           # RequestVoteRpc, AppendEntriesRpc, GetStatus
+├── raft.proto           # RequestVoteRpc, AppendEntriesRpc, GetStatus, Propose
 ├── node/
 │   ├── mod.rs           # Raft state machine — pure, no I/O
 │   ├── election.rs      # VoteState / majority tracking
 │   └── replication.rs   # per-follower next_index / match_index
-├── log.rs               # in-memory log
+├── log.rs               # the log (in memory, optionally backed by storage.rs)
+├── storage.rs           # fsync'd term/vote file and append-only log file
 ├── server.rs            # tonic gRPC service impl
 ├── client.rs            # gRPC client wrapper
 ├── metrics.rs           # RaftMetrics registry
@@ -178,14 +216,25 @@ entrypoint.sh            # Pod-ordinal → RAFT_NODE_ID + RAFT_PEERS
   node addressed by `RAFT_PEERS`. `entrypoint.sh` bridges the two.
 - **Randomized election timeouts** — 300–600ms range, essential to break
   symmetric candidacy across pods that start simultaneously.
-- **Startup jitter** — during pod startup, DNS may not resolve for a few
+- **Startup jitter**: during pod startup, DNS may not resolve for a few
   seconds, causing brief bursts of failed elections in the logs before a
-  leader is elected cleanly. Fine, but a real fix would add per-call gRPC
-  timeouts in `client.rs`.
+  leader is elected cleanly.
+- **Known limitation: peer RPCs have no deadline and are sent one peer at a
+  time** (`spawn_ticker` in `main.rs`). One slow or unreachable peer can delay
+  heartbeats to every other peer. Left in place deliberately so its effect
+  can be measured under fault injection before it is fixed.
+- **Not implemented**: snapshots/log compaction, membership changes, a state
+  machine that applies committed commands (they are only replicated and
+  committed), linearizable reads.
+- **Storage caveats**: a corrupted record in the *middle* of the log file
+  discards everything after it, not just that record (only a torn tail is
+  expected after a crash). Storage I/O errors stop the process deliberately.
 
 ## Requirements
 
 - Rust (stable), Docker, kubectl, k3d, Terraform (optional), Python 3.10+
+- Image versions are pinned (`prom/prometheus:v3.5.0`, `grafana/grafana:12.1.1`,
+  builder `rust:1.93-bookworm`) so a re-run deploys what produced the results.
 - macOS or Linux — `entrypoint.sh` is POSIX sh; k3s itself is Linux-only,
   which is why k3d (k3s-in-Docker) is used on macOS
 
