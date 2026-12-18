@@ -1,0 +1,6 @@
+# Keep host build artefacts and tooling state out of the image build context.
+target/
+python_client/.venv/
+terraform/.terraform/
+docs/
+.git/

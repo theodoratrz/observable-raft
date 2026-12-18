@@ -47,7 +47,7 @@ resource "kubernetes_deployment" "prometheus" {
       spec {
         container {
           name  = "prometheus"
-          image = "prom/prometheus:latest"
+          image = var.prometheus_image
           args  = ["--config.file=/etc/prometheus/prometheus.yml"]
 
           port {

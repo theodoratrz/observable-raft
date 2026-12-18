@@ -1,9 +1,14 @@
 #!/bin/sh
 set -e
 
-ORDINAL=$(echo "$HOSTNAME" | grep -o '[0-9]*$')
+# HOSTNAME is exported into the environment by the container runtime (it is
+# the pod name in Kubernetes), not a shell built-in, so POSIX sh sees it.
+# shellcheck disable=SC3028
+POD_NAME="$HOSTNAME"
+
+ORDINAL=$(echo "$POD_NAME" | grep -o '[0-9]*$')
 if [ -z "$ORDINAL" ]; then
-  echo "entrypoint: no numeric pod ordinal in HOSTNAME=$HOSTNAME, running as-is"
+  echo "entrypoint: no numeric pod ordinal in HOSTNAME=$POD_NAME, running as-is"
   exec raft
 fi
 

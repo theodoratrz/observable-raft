@@ -37,7 +37,7 @@ resource "kubernetes_config_map" "grafana_dashboard_provider" {
           disableDeletion       = false
           updateIntervalSeconds = 30
           options = {
-            path                    = "/var/lib/grafana/dashboards"
+            path                      = "/var/lib/grafana/dashboards"
             foldersFromFilesStructure = false
           }
         }
@@ -77,7 +77,7 @@ resource "kubernetes_deployment" "grafana" {
       spec {
         container {
           name  = "grafana"
-          image = "grafana/grafana:latest"
+          image = var.grafana_image
 
           port {
             container_port = 3000

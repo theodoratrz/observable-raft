@@ -28,6 +28,23 @@ variable "raft_image" {
   default     = "raft:latest"
 }
 
+variable "raft_data_volume_size" {
+  description = "Size of each Raft node's PersistentVolumeClaim (term, vote and log)."
+  type        = string
+  default     = "1Gi"
+}
+
+variable "prometheus_image" {
+  description = "Pinned so a re-run deploys the same Prometheus that produced the recorded results."
+  type        = string
+  default     = "prom/prometheus:v3.5.0"
+}
+
+variable "grafana_image" {
+  type    = string
+  default = "grafana/grafana:12.1.1"
+}
+
 variable "grpc_port" {
   type    = number
   default = 50051

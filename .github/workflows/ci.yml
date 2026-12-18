@@ -10,8 +10,8 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
-  build:
-    name: build · test · lint
+  rust:
+    name: rust · fmt · clippy · test
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -38,3 +38,43 @@ jobs:
 
       - name: Test
         run: cargo test --verbose
+
+  shell:
+    name: shellcheck
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: shellcheck every tracked shell script
+        # shellcheck is preinstalled on GitHub's Ubuntu runners.
+        run: git ls-files '*.sh' | xargs shellcheck
+
+  terraform:
+    name: terraform fmt · validate
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: terraform
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+      - run: terraform fmt -check -recursive
+      - run: terraform init -backend=false
+      - run: terraform validate
+
+  python:
+    name: python client
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: proto copy matches src/raft.proto
+        run: diff src/raft.proto python_client/proto/raft.proto
+      - name: install and generate stubs
+        working-directory: python_client
+        run: |
+          pip install -r requirements.txt
+          ./generate.sh
+      - name: byte-compile
+        run: python -m compileall -q python_client
