@@ -124,7 +124,7 @@ class AnalyzeTests(unittest.TestCase):
         al = a["alerts"]
         self.assertEqual(al["fired_prometheus"], {"RaftNodeDown": {"first_firing": T + 75.0, "seconds_after_inject": 75.0}})
         self.assertEqual(al["delivered_to_sink"], {"RaftNodeDown": {"received_at": T + 80.5, "seconds_after_inject": 80.5}})
-        self.assertIn("new leader raft-cluster-1 term 107 after 0.812s", ca.brief(a))
+        self.assertIn("first election after inject: raft-cluster-1 term 107 after 0.812s (1 won during load)", ca.brief(a))
 
         f = a["fsync"]
         self.assertEqual(f["max_s_any_pod"], 0.92)

@@ -89,7 +89,7 @@ stop_pf() { [ -n "$PF" ] && kill "$PF" 2>/dev/null || true; PF=""; }
 trap stop_pf EXIT
 
 say "suite $SET: $RUNS runs of [$ORDERED ], rest ${REST}s, extra args: ${EXTRA[*]+"${EXTRA[*]}"}"
-say "git HEAD $(git rev-parse HEAD), image revision $(docker image inspect raft:latest --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' 2>/dev/null)"
+say "git HEAD $(git rev-parse HEAD), image revision in cluster $(docker exec k3d-"${K3D_CLUSTER_NAME:-raft}"-server-0 crictl inspecti docker.io/library/raft:latest 2>/dev/null | python3 -c 'import json,sys; print(json.load(sys.stdin)["info"]["imageSpec"]["config"].get("Labels", {}).get("org.opencontainers.image.revision", "unknown"))')"
 
 FIRST=1
 FAILED=0

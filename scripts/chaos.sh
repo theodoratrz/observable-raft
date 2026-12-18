@@ -144,8 +144,20 @@ for _ in $(seq 1 120); do
   [ -n "$(kubectl -n "$NS" get pod -l "job-name=$JOB" -o name 2>/dev/null)" ] && break
   sleep 0.5
 done
-kubectl -n "$NS" wait pod -l "job-name=$JOB" --for=condition=Ready --timeout=120s >/dev/null
-sleep "$PRE"
+# Do not inject anything unless load is really running: a loadgen that
+# exits at once (bad arguments, stale image) must stop the run here.
+if ! kubectl -n "$NS" wait pod -l "job-name=$JOB" --for=condition=Ready --timeout=120s >/dev/null; then
+  echo "loadgen pod never became ready; nothing injected" >&2
+  kubectl -n "$NS" logs "job/$JOB" >&2 || true
+  exit 1
+fi
+sleep 3
+if [ "$(kubectl -n "$NS" get job "$JOB" -o jsonpath='{.status.failed}')" = 1 ]; then
+  echo "loadgen exited at start; nothing injected" >&2
+  kubectl -n "$NS" logs "job/$JOB" >&2 || true
+  exit 1
+fi
+sleep "$((PRE - 3))"
 
 # ---- inject ----------------------------------------------------------------
 read -r LEADER LEADER_TERM < <(python3 scripts/chaos_analyze.py leader --prometheus "$PROM") || true
@@ -242,26 +254,47 @@ python3 scripts/prom_window.py --prometheus "$PROM" --loadgen "$DIR/load.jsonl" 
 # too) and at the end of the run.
 python3 scripts/chaos_analyze.py context --prometheus "$PROM" --at "$INJECT" --at "$(vm_now)" >"$DIR/burn.json"
 
-python3 - "$DIR/meta.json" <<EOF
+# Values go through the environment, not into the Python source, so
+# multi-line or quoted output cannot break it.
+image_label() {
+  docker exec "$NODE" crictl inspecti "docker.io/library/$1:latest" 2>/dev/null | python3 -c '
 import json, sys
+d = json.load(sys.stdin)
+print(d["status"]["id"] if sys.argv[1] == "id" else d["info"]["imageSpec"]["config"].get("Labels", {}).get("org.opencontainers.image.revision", ""))
+' "$2" 2>/dev/null || true
+}
+M_SCENARIO="$SCENARIO" M_LABEL="$LABEL" M_TARGET="$TARGET" M_LEADER="$LEADER" M_LEADER_TERM="$LEADER_TERM" \
+M_SETTINGS="{\"rate\": $RATE, \"pre_s\": $PRE, \"hold_s\": $HOLD, \"post_s\": $POST, \"delay_ms\": $DELAY_MS, \"grace_s\": $GRACE}" \
+M_RUN_START="$RUN_START" M_INJECT="$INJECT" M_INJECT_DONE="$INJECT_DONE" M_HEAL="$HEAL" \
+M_GIT_HEAD="$(git rev-parse HEAD)" M_GIT_STATUS="$(git status --porcelain --untracked-files=no)" \
+M_RAFT_REV="$(image_label raft rev)" M_RAFT_ID="$(image_label raft id)" \
+M_LOADGEN_REV="$(image_label raft-loadgen rev)" \
+M_POD_IMAGES="$(kubectl -n "$NS" get pods -l app=raft -o jsonpath='{range .items[*]}{.metadata.name}={.status.containerStatuses[0].imageID} {end}')" \
+python3 - "$DIR/meta.json" <<'EOF'
+import json, os, sys
+e = os.environ
 json.dump({
-    "scenario": "$SCENARIO",
-    "label": "$LABEL",
-    "settings": {"rate": $RATE, "pre_s": $PRE, "hold_s": $HOLD, "post_s": $POST,
-                 "delay_ms": $DELAY_MS, "grace_s": $GRACE},
-    "target": "$TARGET",
-    "leader_before": {"pod": "$LEADER", "term": int("$LEADER_TERM")},
-    "run_start": float("$RUN_START"),
-    "inject": float("$INJECT"),
-    "inject_done": float("$INJECT_DONE"),
-    "heal": float("$HEAL") if "$HEAL" else None,
+    "scenario": e["M_SCENARIO"],
+    "label": e["M_LABEL"],
+    "settings": json.loads(e["M_SETTINGS"]),
+    "target": e["M_TARGET"],
+    "leader_before": {"pod": e["M_LEADER"], "term": int(e["M_LEADER_TERM"])},
+    "run_start": float(e["M_RUN_START"]),
+    "inject": float(e["M_INJECT"]),
+    "inject_done": float(e["M_INJECT_DONE"]),
+    "heal": float(e["M_HEAL"]) if e["M_HEAL"] else None,
     "clock": "Docker VM (pod logs, loadgen, Prometheus)",
     "code": {
-        "git_head": "$(git rev-parse HEAD)",
-        "git_dirty": bool("$(git status --porcelain --untracked-files=no)"),
-        "raft_image_revision": "$(docker image inspect raft:latest --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' 2>/dev/null)",
-        "raft_image_id": "$(docker image inspect raft:latest --format '{{.Id}}' 2>/dev/null)",
-        "running_pod_image_ids": "$(kubectl -n "$NS" get pods -l app=raft -o jsonpath='{range .items[*]}{.metadata.name}={.status.containerStatuses[0].imageID} {end}')".split(),
+        "git_head": e["M_GIT_HEAD"],
+        "git_dirty": bool(e["M_GIT_STATUS"]),
+        "git_status": e["M_GIT_STATUS"].splitlines(),
+        # Read from the images inside the cluster (what the pods run):
+        # Docker reports the index digest and containerd the config digest,
+        # so the local Docker image ID never matches.
+        "raft_image_revision_in_cluster": e["M_RAFT_REV"],
+        "raft_image_id_in_cluster": e["M_RAFT_ID"],
+        "loadgen_image_revision_in_cluster": e["M_LOADGEN_REV"],
+        "running_pod_image_ids": e["M_POD_IMAGES"].split(),
     },
 }, open(sys.argv[1], "w"), indent=2)
 EOF

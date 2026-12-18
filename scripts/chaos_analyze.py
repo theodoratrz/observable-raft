@@ -326,7 +326,8 @@ def brief(a: dict) -> str:
     fired = sorted(a["alerts"]["fired_prometheus"])
     return (
         f"{a['scenario']} on {a['target']} (leader before: {a['leader_before']['pod']} term {a['leader_before']['term']}): "
-        + (f"new leader {nl['pod']} term {nl['term']} after {nl['seconds_after_inject']}s; " if nl else "no election; ")
+        + (f"first election after inject: {nl['pod']} term {nl['term']} after {nl['seconds_after_inject']}s "
+           f"({len(a['leadership']['elections_won_during_load'])} won during load); " if nl else "no election; ")
         + f"leaderless {a['leadership']['leaderless_seconds_prometheus']}s (Prometheus); "
         + f"client failed {c['failed']}/{c['sent']} ({c['failed_after_inject']} after inject, "
         + f"by reason {c['failed_after_inject_by_reason']}); impact {c['impact_seconds']}s; "

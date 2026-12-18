@@ -43,7 +43,9 @@ fi
 
 if [ "$BUILD" = 1 ]; then
   echo "==> Building $IMAGE" >&2
-  docker build -q -t "$IMAGE" python_client >&2
+  REVISION=$(git rev-parse HEAD)
+  if [ -n "$(git status --porcelain --untracked-files=no -- python_client)" ]; then REVISION="$REVISION-dirty"; fi
+  docker build -q --label "org.opencontainers.image.revision=$REVISION" -t "$IMAGE" python_client >&2
   k3d image import "$IMAGE" -c "${K3D_CLUSTER_NAME:-raft}" >&2
 fi
 
