@@ -10,7 +10,10 @@ if [ "${SKIP_IMAGE_BUILD:-0}" = 1 ]; then
   echo "==> SKIP_IMAGE_BUILD=1: using the $IMAGE_TAG already in the cluster"
 else
   echo "==> Building Docker image ($IMAGE_TAG)"
-  docker build -t "$IMAGE_TAG" .
+  # The revision label lets every run record which commit it measured.
+  REVISION=$(git rev-parse HEAD)
+  if [ -n "$(git status --porcelain --untracked-files=no)" ]; then REVISION="$REVISION-dirty"; fi
+  docker build --label "org.opencontainers.image.revision=$REVISION" -t "$IMAGE_TAG" .
 
   if command -v k3s >/dev/null 2>&1; then
     echo "==> Importing image into k3s containerd"
@@ -58,6 +61,13 @@ kubectl apply -f k8s/raft-service.yaml
 
 echo "==> Restarting monitoring so it picks up ConfigMap changes"
 kubectl rollout restart deployment/prometheus deployment/alertmanager deployment/alert-sink deployment/grafana -n "$NAMESPACE"
+
+if [ "${SKIP_IMAGE_BUILD:-0}" != 1 ]; then
+  # Same tag, imagePullPolicy Never: without a restart the pods would keep
+  # running the previous image.
+  echo "==> Restarting the raft StatefulSet onto the new image"
+  kubectl rollout restart statefulset/raft-cluster -n "$NAMESPACE"
+fi
 
 echo "==> Waiting for the raft StatefulSet to become ready"
 kubectl rollout status statefulset/raft-cluster -n "$NAMESPACE" --timeout=120s

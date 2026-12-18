@@ -256,6 +256,13 @@ json.dump({
     "inject_done": float("$INJECT_DONE"),
     "heal": float("$HEAL") if "$HEAL" else None,
     "clock": "Docker VM (pod logs, loadgen, Prometheus)",
+    "code": {
+        "git_head": "$(git rev-parse HEAD)",
+        "git_dirty": bool("$(git status --porcelain --untracked-files=no)"),
+        "raft_image_revision": "$(docker image inspect raft:latest --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' 2>/dev/null)",
+        "raft_image_id": "$(docker image inspect raft:latest --format '{{.Id}}' 2>/dev/null)",
+        "running_pod_image_ids": "$(kubectl -n "$NS" get pods -l app=raft -o jsonpath='{range .items[*]}{.metadata.name}={.status.containerStatuses[0].imageID} {end}')".split(),
+    },
 }, open(sys.argv[1], "w"), indent=2)
 EOF
 
