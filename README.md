@@ -187,6 +187,28 @@ kubectl -n raft-system port-forward pod/raft-cluster-0 50061:50051 &   # likewis
 cd python_client && python3 propose.py --nodes 1=127.0.0.1:50061 2=127.0.0.1:50062 3=127.0.0.1:50063 --count 10
 ```
 
+## SLOs, alerting and load
+
+Three SLOs (leader availability 99.9%, write availability 99.9%, 99% of
+writes within 50 ms; 30-day window) with multi-window burn-rate alerts,
+routed through Alertmanager to an in-cluster webhook sink. Definitions,
+reasoning and caveats: [docs/slo.md](docs/slo.md). Runbooks:
+[docs/runbooks/](docs/runbooks/). Grafana dashboard: **Raft SLOs**.
+
+```bash
+# Alert rule unit tests and config checks (also run in CI)
+docker run --rm -v "$PWD/monitoring:/m:ro" --entrypoint promtool prom/prometheus:v3.5.0 test rules /m/rules/raft-slo.rules.test.yml
+
+# Load generator, run as a Job inside the cluster (open loop, fixed rate).
+# Raw output and the environment it ran in go to results/raw/.
+./scripts/run-load.sh --build --rate 50 --duration 600 --label baseline-50rps
+```
+
+Monitoring config lives in `monitoring/` and is loaded into ConfigMaps by
+`scripts/deploy-k3s.sh` (and read with `file()` by Terraform), so what CI
+tests is what is deployed. `SKIP_IMAGE_BUILD=1 ./scripts/deploy-k3s.sh`
+redeploys config without rebuilding the Raft image.
+
 ## Layout
 
 <pre>
@@ -203,10 +225,14 @@ src/
 ├── client.rs            # gRPC client wrapper
 ├── metrics.rs           # RaftMetrics registry
 └── metrics_server.rs    # hyper HTTP server for /metrics
-k8s/                     # StatefulSet, Services, Prometheus, Grafana, ConfigMaps
+k8s/                     # StatefulSet, Services, Prometheus, Alertmanager, alert-sink, Grafana
+monitoring/              # prometheus.yml, SLO rules + promtool tests, alertmanager.yml, alert sink, SLO dashboard
+docs/slo.md              # SLIs, SLOs, burn-rate alerting
+docs/runbooks/           # one runbook per alert + shared cause catalogue
+results/raw/             # raw load-test output + environment of each run
 terraform/               # Same stack as k8s/ but as Terraform HCL
 scripts/deploy-k3s.sh    # Build image, import into k3d, apply manifests
-python_client/           # Async gRPC client + live monitor
+python_client/           # Async gRPC client, live monitor, propose CLI, load generator
 entrypoint.sh            # Pod-ordinal → RAFT_NODE_ID + RAFT_PEERS
 </pre>
 ## Notes
