@@ -3,11 +3,12 @@
 # saves its raw output plus the environment it ran in.
 #
 # Usage:
-#   scripts/run-load.sh --rate 100 --duration 60 [--label baseline] [--build] [-- extra loadgen args]
+#   scripts/run-load.sh --rate 100 --duration 60 [--label baseline] [--build]
+#                       [--out PREFIX] [--job NAME] [-- extra loadgen args]
 #
-# Writes:
-#   results/raw/<UTC timestamp>-<label>.jsonl     loadgen output (per-second lines + summary)
-#   results/raw/<UTC timestamp>-<label>.env.json  git revision, images, cluster and host resources
+# Writes (PREFIX defaults to results/raw/<UTC timestamp>-<label>):
+#   PREFIX.jsonl     loadgen output (per-second lines, events, summary)
+#   PREFIX.env.json  git revision, images, cluster and host resources
 # Prints the summary line and the path of the result file.
 set -euo pipefail
 
@@ -19,6 +20,8 @@ RATE=""
 DURATION=""
 LABEL="run"
 BUILD=0
+OUT_PREFIX=""
+JOB=""
 EXTRA=()
 
 while [ $# -gt 0 ]; do
@@ -27,6 +30,8 @@ while [ $# -gt 0 ]; do
     --duration) DURATION="$2"; shift 2 ;;
     --label) LABEL="$2"; shift 2 ;;
     --build) BUILD=1; shift ;;
+    --out) OUT_PREFIX="$2"; shift 2 ;;
+    --job) JOB="$2"; shift 2 ;;
     --) shift; EXTRA=("$@"); break ;;
     *) echo "unknown argument: $1" >&2; exit 2 ;;
   esac
@@ -43,11 +48,11 @@ if [ "$BUILD" = 1 ]; then
 fi
 
 STAMP=$(date -u +%Y%m%dT%H%M%SZ)
-JOB="loadgen-$(echo "$STAMP" | tr '[:upper:]' '[:lower:]')"
-OUT_DIR="results/raw"
-OUT="$OUT_DIR/$STAMP-$LABEL.jsonl"
-ENV_OUT="$OUT_DIR/$STAMP-$LABEL.env.json"
-mkdir -p "$OUT_DIR"
+JOB="${JOB:-loadgen-$(echo "$STAMP" | tr '[:upper:]' '[:lower:]')}"
+OUT_PREFIX="${OUT_PREFIX:-results/raw/$STAMP-$LABEL}"
+OUT="$OUT_PREFIX.jsonl"
+ENV_OUT="$OUT_PREFIX.env.json"
+mkdir -p "$(dirname "$OUT_PREFIX")"
 
 ARGS_JSON=$(python3 -c '
 import json, sys

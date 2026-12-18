@@ -83,6 +83,8 @@ jobs:
         run: python -m unittest -v test_loadgen
       - name: alert sink tests
         run: python -m unittest -v monitoring/test_alert_sink.py
+      - name: chaos analysis tests
+        run: python -m unittest -v scripts/test_chaos_analyze.py
 
   monitoring:
     name: prometheus rules · alertmanager · dashboards
