@@ -1,0 +1,39 @@
+{
+  "window": {
+    "start": 1797598583.815,
+    "end": 1797599183.815,
+    "seconds": 600
+  },
+  "leader_availability": 1.0,
+  "leaderless_seconds": 0,
+  "writes_by_result": {
+    "leadership_lost": 0.0,
+    "not_leader": 0.0,
+    "ok": 29998.898,
+    "timeout": 0.0
+  },
+  "write_availability": 1.0,
+  "write_latency_le_50ms": 1.0,
+  "server_p99_ms": 6.349,
+  "elections": {
+    "raft-cluster-1.raft:9090": 0.0,
+    "raft-cluster-0.raft:9090": 0.0,
+    "raft-cluster-2.raft:9090": 0.0
+  },
+  "max_term": 105.0,
+  "fsyncs_over_250ms": {
+    "raft-cluster-1.raft:9090": 0.0,
+    "raft-cluster-0.raft:9090": 0.0,
+    "raft-cluster-2.raft:9090": 0.0
+  },
+  "fsyncs_total": {
+    "raft-cluster-1.raft:9090": 29990.785,
+    "raft-cluster-0.raft:9090": 29996.795,
+    "raft-cluster-2.raft:9090": 29999.9
+  },
+  "alerts_fired_first_seen": {
+    "RaftLeaderAvailabilityFastBurn": 1797598583.815,
+    "RaftLeaderAvailabilitySlowBurn": 1797598583.815
+  },
+  "notes": "increase() extrapolates to the window edges, so counts can be fractional."
+}

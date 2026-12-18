@@ -19,3 +19,4 @@ python_client/raft_pb2_grpc.py
 *.tfstate
 *.tfstate.backup
 .terraform.tfstate.lock.info
+__pycache__/

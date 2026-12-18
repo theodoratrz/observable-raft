@@ -5,7 +5,10 @@ set -euo pipefail
 cd "$(dirname "$0")"
 
 # src/raft.proto is the single source of truth; keep this copy in sync.
-cp ../src/raft.proto proto/raft.proto
+# (Skipped when building the load generator image, which only has this dir.)
+if [ -f ../src/raft.proto ]; then
+  cp ../src/raft.proto proto/raft.proto
+fi
 
 python3 -m grpc_tools.protoc \
   -I proto \

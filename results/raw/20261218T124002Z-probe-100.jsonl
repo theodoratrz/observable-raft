@@ -1,0 +1,61 @@
+{"type": "second", "t": 0, "wall": 1797597603.857, "started": 100, "ok": 100, "failed": 0, "reasons": {}, "max_latency_ms": 8.74}
+{"type": "second", "t": 1, "wall": 1797597604.857, "started": 100, "ok": 100, "failed": 0, "reasons": {}, "max_latency_ms": 9.89}
+{"type": "second", "t": 2, "wall": 1797597605.857, "started": 100, "ok": 100, "failed": 0, "reasons": {}, "max_latency_ms": 9.63}
+{"type": "second", "t": 3, "wall": 1797597606.857, "started": 100, "ok": 100, "failed": 0, "reasons": {}, "max_latency_ms": 9.83}
+{"type": "second", "t": 4, "wall": 1797597607.857, "started": 100, "ok": 100, "failed": 0, "reasons": {}, "max_latency_ms": 8.61}
+{"type": "second", "t": 5, "wall": 1797597608.857, "started": 100, "ok": 100, "failed": 0, "reasons": {}, "max_latency_ms": 36.33}
+{"type": "second", "t": 6, "wall": 1797597609.857, "started": 100, "ok": 100, "failed": 0, "reasons": {}, "max_latency_ms": 12.63}
+{"type": "second", "t": 7, "wall": 1797597610.857, "started": 100, "ok": 100, "failed": 0, "reasons": {}, "max_latency_ms": 9.81}
+{"type": "second", "t": 8, "wall": 1797597611.857, "started": 100, "ok": 100, "failed": 0, "reasons": {}, "max_latency_ms": 13.49}
+{"type": "second", "t": 9, "wall": 1797597612.857, "started": 100, "ok": 100, "failed": 0, "reasons": {}, "max_latency_ms": 7.74}
+{"type": "second", "t": 10, "wall": 1797597613.857, "started": 100, "ok": 100, "failed": 0, "reasons": {}, "max_latency_ms": 10.74}
+{"type": "second", "t": 11, "wall": 1797597614.857, "started": 100, "ok": 100, "failed": 0, "reasons": {}, "max_latency_ms": 13.69}
+{"type": "second", "t": 12, "wall": 1797597615.857, "started": 100, "ok": 100, "failed": 0, "reasons": {}, "max_latency_ms": 14.71}
+{"type": "second", "t": 13, "wall": 1797597616.857, "started": 100, "ok": 100, "failed": 0, "reasons": {}, "max_latency_ms": 23.75}
+{"type": "second", "t": 14, "wall": 1797597617.857, "started": 100, "ok": 100, "failed": 0, "reasons": {}, "max_latency_ms": 13.22}
+{"type": "second", "t": 15, "wall": 1797597618.857, "started": 100, "ok": 100, "failed": 0, "reasons": {}, "max_latency_ms": 15.24}
+{"type": "second", "t": 16, "wall": 1797597619.857, "started": 100, "ok": 100, "failed": 0, "reasons": {}, "max_latency_ms": 8.54}
+{"type": "second", "t": 17, "wall": 1797597620.857, "started": 100, "ok": 100, "failed": 0, "reasons": {}, "max_latency_ms": 8.9}
+{"type": "second", "t": 18, "wall": 1797597621.857, "started": 100, "ok": 100, "failed": 0, "reasons": {}, "max_latency_ms": 10.62}
+{"type": "second", "t": 19, "wall": 1797597622.857, "started": 100, "ok": 100, "failed": 0, "reasons": {}, "max_latency_ms": 16.0}
+{"type": "second", "t": 20, "wall": 1797597623.857, "started": 100, "ok": 100, "failed": 0, "reasons": {}, "max_latency_ms": 10.82}
+{"type": "second", "t": 21, "wall": 1797597624.857, "started": 100, "ok": 100, "failed": 0, "reasons": {}, "max_latency_ms": 9.55}
+{"type": "second", "t": 22, "wall": 1797597625.857, "started": 100, "ok": 100, "failed": 0, "reasons": {}, "max_latency_ms": 10.3}
+{"type": "second", "t": 23, "wall": 1797597626.857, "started": 100, "ok": 100, "failed": 0, "reasons": {}, "max_latency_ms": 8.98}
+{"type": "second", "t": 24, "wall": 1797597627.857, "started": 100, "ok": 100, "failed": 0, "reasons": {}, "max_latency_ms": 16.28}
+{"type": "second", "t": 25, "wall": 1797597628.857, "started": 100, "ok": 100, "failed": 0, "reasons": {}, "max_latency_ms": 11.53}
+{"type": "second", "t": 26, "wall": 1797597629.857, "started": 100, "ok": 100, "failed": 0, "reasons": {}, "max_latency_ms": 11.55}
+{"type": "second", "t": 27, "wall": 1797597630.857, "started": 100, "ok": 100, "failed": 0, "reasons": {}, "max_latency_ms": 33.21}
+{"type": "second", "t": 28, "wall": 1797597631.857, "started": 100, "ok": 100, "failed": 0, "reasons": {}, "max_latency_ms": 7.62}
+{"type": "second", "t": 29, "wall": 1797597632.857, "started": 100, "ok": 100, "failed": 0, "reasons": {}, "max_latency_ms": 13.87}
+{"type": "second", "t": 30, "wall": 1797597633.857, "started": 100, "ok": 100, "failed": 0, "reasons": {}, "max_latency_ms": 119.25}
+{"type": "second", "t": 31, "wall": 1797597634.857, "started": 100, "ok": 100, "failed": 0, "reasons": {}, "max_latency_ms": 166.14}
+{"type": "second", "t": 32, "wall": 1797597635.857, "started": 100, "ok": 38, "failed": 62, "reasons": {"leadership_lost": 62}, "max_latency_ms": 515.7}
+{"type": "second", "t": 33, "wall": 1797597636.857, "started": 100, "ok": 9, "failed": 91, "reasons": {"rpc_deadline": 10, "server_timeout": 1, "leadership_lost": 80}, "max_latency_ms": 41.25}
+{"type": "second", "t": 34, "wall": 1797597637.857, "started": 100, "ok": 36, "failed": 64, "reasons": {"leadership_lost": 64}, "max_latency_ms": 101.0}
+{"type": "second", "t": 35, "wall": 1797597638.857, "started": 100, "ok": 100, "failed": 0, "reasons": {}, "max_latency_ms": 9.1}
+{"type": "second", "t": 36, "wall": 1797597639.857, "started": 100, "ok": 100, "failed": 0, "reasons": {}, "max_latency_ms": 8.91}
+{"type": "second", "t": 37, "wall": 1797597640.857, "started": 100, "ok": 100, "failed": 0, "reasons": {}, "max_latency_ms": 7.89}
+{"type": "second", "t": 38, "wall": 1797597641.857, "started": 100, "ok": 100, "failed": 0, "reasons": {}, "max_latency_ms": 7.66}
+{"type": "second", "t": 39, "wall": 1797597642.857, "started": 100, "ok": 100, "failed": 0, "reasons": {}, "max_latency_ms": 8.01}
+{"type": "second", "t": 40, "wall": 1797597643.857, "started": 100, "ok": 100, "failed": 0, "reasons": {}, "max_latency_ms": 12.32}
+{"type": "second", "t": 41, "wall": 1797597644.857, "started": 100, "ok": 100, "failed": 0, "reasons": {}, "max_latency_ms": 8.65}
+{"type": "second", "t": 42, "wall": 1797597645.857, "started": 100, "ok": 100, "failed": 0, "reasons": {}, "max_latency_ms": 9.49}
+{"type": "second", "t": 43, "wall": 1797597646.857, "started": 100, "ok": 100, "failed": 0, "reasons": {}, "max_latency_ms": 9.56}
+{"type": "second", "t": 44, "wall": 1797597647.857, "started": 100, "ok": 100, "failed": 0, "reasons": {}, "max_latency_ms": 10.84}
+{"type": "second", "t": 45, "wall": 1797597648.857, "started": 100, "ok": 100, "failed": 0, "reasons": {}, "max_latency_ms": 8.88}
+{"type": "second", "t": 46, "wall": 1797597649.857, "started": 100, "ok": 100, "failed": 0, "reasons": {}, "max_latency_ms": 8.14}
+{"type": "second", "t": 47, "wall": 1797597650.857, "started": 100, "ok": 100, "failed": 0, "reasons": {}, "max_latency_ms": 10.35}
+{"type": "second", "t": 48, "wall": 1797597651.857, "started": 100, "ok": 100, "failed": 0, "reasons": {}, "max_latency_ms": 15.17}
+{"type": "second", "t": 49, "wall": 1797597652.857, "started": 100, "ok": 100, "failed": 0, "reasons": {}, "max_latency_ms": 9.51}
+{"type": "second", "t": 50, "wall": 1797597653.857, "started": 100, "ok": 63, "failed": 37, "reasons": {"leadership_lost": 37}, "max_latency_ms": 10.73}
+{"type": "second", "t": 51, "wall": 1797597654.857, "started": 100, "ok": 28, "failed": 72, "reasons": {"leadership_lost": 72}, "max_latency_ms": 126.16}
+{"type": "second", "t": 52, "wall": 1797597655.857, "started": 100, "ok": 100, "failed": 0, "reasons": {}, "max_latency_ms": 331.9}
+{"type": "second", "t": 53, "wall": 1797597656.857, "started": 100, "ok": 100, "failed": 0, "reasons": {}, "max_latency_ms": 9.5}
+{"type": "second", "t": 54, "wall": 1797597657.857, "started": 100, "ok": 100, "failed": 0, "reasons": {}, "max_latency_ms": 9.5}
+{"type": "second", "t": 55, "wall": 1797597658.857, "started": 100, "ok": 100, "failed": 0, "reasons": {}, "max_latency_ms": 8.42}
+{"type": "second", "t": 56, "wall": 1797597659.857, "started": 100, "ok": 100, "failed": 0, "reasons": {}, "max_latency_ms": 10.2}
+{"type": "second", "t": 57, "wall": 1797597660.857, "started": 100, "ok": 100, "failed": 0, "reasons": {}, "max_latency_ms": 10.08}
+{"type": "second", "t": 58, "wall": 1797597661.857, "started": 100, "ok": 100, "failed": 0, "reasons": {}, "max_latency_ms": 9.89}
+{"type": "second", "t": 59, "wall": 1797597662.857, "started": 100, "ok": 100, "failed": 0, "reasons": {}, "max_latency_ms": 10.32}
+{"type": "summary", "wall_start": 1797597603.857, "target_rate": 100.0, "duration_s": 60.0, "sent": 6000, "ok": 5674, "failed": 326, "error_ratio": 0.054333, "achieved_send_rate": 100.01, "goodput_rps": 94.57, "redirects": 38, "failure_reasons": {"leadership_lost": 315, "rpc_deadline": 10, "server_timeout": 1}, "latency_ms": {"p50": 3.674, "p90": 6.872, "p99": 78.341, "p99.9": 475.714, "max": 515.705}, "settings": {"deadline_s": 2.0, "attempt_timeout_s": 1.5, "max_in_flight": 2000, "nodes": ["1=raft-cluster-0.raft.raft-system.svc.cluster.local:50051", "2=raft-cluster-1.raft.raft-system.svc.cluster.local:50051", "3=raft-cluster-2.raft.raft-system.svc.cluster.local:50051"]}, "client": {"python": "3.11.11", "grpcio": "1.86.1", "host": "loadgen-20261218t124002z-prvcm", "cpus": 10}}
