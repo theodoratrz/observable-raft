@@ -54,6 +54,7 @@ resource "kubernetes_config_map" "grafana_dashboards" {
 
   data = {
     "raft-cluster.json" = file("${path.module}/${var.grafana_dashboard_json_path}")
+    "raft-slo.json"     = file("${path.module}/../monitoring/grafana/raft-slo-dashboard.json")
   }
 }
 

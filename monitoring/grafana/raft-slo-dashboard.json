@@ -1,0 +1,1003 @@
+{
+  "title": "Raft SLOs",
+  "uid": "raft-slo",
+  "tags": [
+    "raft",
+    "slo"
+  ],
+  "schemaVersion": 39,
+  "editable": true,
+  "time": {
+    "from": "now-1h",
+    "to": "now"
+  },
+  "refresh": "10s",
+  "timezone": "",
+  "templating": {
+    "list": []
+  },
+  "annotations": {
+    "list": []
+  },
+  "panels": [
+    {
+      "type": "row",
+      "title": "Now",
+      "id": 1,
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 0
+      },
+      "panels": []
+    },
+    {
+      "type": "timeseries",
+      "title": "Majority agrees on a leader (1 = yes, 0 = no)",
+      "id": 3,
+      "datasource": "Prometheus",
+      "description": "raft:sli_leader_available, evaluated every second: 1 when a majority of nodes report the same leader term.",
+      "gridPos": {
+        "h": 8,
+        "w": 16,
+        "x": 0,
+        "y": 1
+      },
+      "targets": [
+        {
+          "datasource": "Prometheus",
+          "expr": "raft:sli_leader_available",
+          "legendFormat": "majority leader",
+          "refId": "C"
+        }
+      ],
+      "options": {
+        "legend": {
+          "showLegend": false,
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 0,
+            "showPoints": "never",
+            "spanNulls": false,
+            "lineInterpolation": "stepAfter",
+            "thresholdsStyle": {
+              "mode": "off"
+            },
+            "axisSoftMin": 0
+          },
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#338ced"
+          },
+          "max": 1
+        },
+        "overrides": []
+      }
+    },
+    {
+      "type": "table",
+      "title": "Firing alerts",
+      "id": 4,
+      "datasource": "Prometheus",
+      "description": "ALERTS{alertstate=\"firing\"}. Runbooks: docs/runbooks/.",
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 16,
+        "y": 1
+      },
+      "targets": [
+        {
+          "datasource": "Prometheus",
+          "expr": "ALERTS{alertstate=\"firing\"}",
+          "legendFormat": "",
+          "refId": "F",
+          "format": "table",
+          "instant": true
+        }
+      ],
+      "options": {
+        "showHeader": true
+      },
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "none firing"
+        },
+        "overrides": []
+      },
+      "transformations": [
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true,
+              "Value": true,
+              "__name__": true,
+              "alertstate": true,
+              "window": true
+            },
+            "indexByName": {
+              "alertname": 0,
+              "severity": 1,
+              "slo": 2
+            }
+          }
+        }
+      ]
+    },
+    {
+      "type": "row",
+      "title": "Leader availability: SLO 99.9% over 30 days",
+      "id": 6,
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 9
+      },
+      "panels": []
+    },
+    {
+      "type": "stat",
+      "title": "Leader availability, 30 days (target 99.9%)",
+      "id": 7,
+      "datasource": "Prometheus",
+      "description": "Share of good events over the data Prometheus holds, up to 30 days. Errors: seconds with no majority leader. Red below target, green at or above.",
+      "gridPos": {
+        "h": 6,
+        "w": 5,
+        "x": 0,
+        "y": 10
+      },
+      "targets": [
+        {
+          "datasource": "Prometheus",
+          "expr": "1 - raft:leader_availability:error_ratio_30d",
+          "legendFormat": "",
+          "refId": "I"
+        }
+      ],
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "value",
+        "justifyMode": "center"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "decimals": 3,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "#dc3c3d",
+                "value": null
+              },
+              {
+                "color": "#0aac23",
+                "value": 0.999
+              }
+            ]
+          },
+          "noValue": "no data yet"
+        },
+        "overrides": []
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Error budget left, 30 days (red < 0, yellow < 25%)",
+      "id": 9,
+      "datasource": "Prometheus",
+      "description": "1 - (30-day error ratio / 0.001). Negative means the SLO is breached.",
+      "gridPos": {
+        "h": 6,
+        "w": 5,
+        "x": 5,
+        "y": 10
+      },
+      "targets": [
+        {
+          "datasource": "Prometheus",
+          "expr": "raft:leader_availability:budget_remaining_30d",
+          "legendFormat": "",
+          "refId": "K"
+        }
+      ],
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "value",
+        "justifyMode": "center"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "decimals": 1,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "#dc3c3d",
+                "value": null
+              },
+              {
+                "color": "#fbb315",
+                "value": 0
+              },
+              {
+                "color": "#0aac23",
+                "value": 0.25
+              }
+            ]
+          },
+          "noValue": "no data yet"
+        },
+        "overrides": []
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "Burn rate (dashed: red = page at 14.4\u00d7, yellow = ticket at 6\u00d7)",
+      "id": 13,
+      "datasource": "Prometheus",
+      "description": "Error ratio divided by the error budget (0.001). 1\u00d7 spends the budget in exactly 30 days. Fast-burn alert: 1h and 5m above 14.4\u00d7. Slow-burn alert: 6h and 30m above 6\u00d7.",
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 10,
+        "y": 10
+      },
+      "targets": [
+        {
+          "datasource": "Prometheus",
+          "expr": "raft:leader_availability:burn_rate_1h",
+          "legendFormat": "1h window",
+          "refId": "L"
+        },
+        {
+          "datasource": "Prometheus",
+          "expr": "raft:leader_availability:burn_rate_6h",
+          "legendFormat": "6h window",
+          "refId": "M"
+        }
+      ],
+      "options": {
+        "legend": {
+          "showLegend": true,
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 0,
+            "showPoints": "never",
+            "spanNulls": false,
+            "lineInterpolation": "linear",
+            "thresholdsStyle": {
+              "mode": "dashed"
+            },
+            "axisSoftMin": 0
+          },
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#338ced"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "transparent",
+                "value": null
+              },
+              {
+                "color": "#fbb315",
+                "value": 6
+              },
+              {
+                "color": "#dc3c3d",
+                "value": 14.4
+              }
+            ]
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "1h window"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#338ced"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "6h window"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#e76624"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "Error ratio, last 5 minutes",
+      "id": 15,
+      "datasource": "Prometheus",
+      "description": "Errors: seconds with no majority leader. Empty when there is no traffic.",
+      "gridPos": {
+        "h": 8,
+        "w": 6,
+        "x": 18,
+        "y": 10
+      },
+      "targets": [
+        {
+          "datasource": "Prometheus",
+          "expr": "raft:leader_availability:error_ratio_5m",
+          "legendFormat": "5m error ratio",
+          "refId": "O"
+        }
+      ],
+      "options": {
+        "legend": {
+          "showLegend": false,
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 0,
+            "showPoints": "never",
+            "spanNulls": false,
+            "lineInterpolation": "linear",
+            "thresholdsStyle": {
+              "mode": "off"
+            },
+            "axisSoftMin": 0
+          },
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#338ced"
+          }
+        },
+        "overrides": []
+      }
+    },
+    {
+      "type": "row",
+      "title": "Write availability: SLO 99.9% over 30 days",
+      "id": 16,
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 18
+      },
+      "panels": []
+    },
+    {
+      "type": "stat",
+      "title": "Write availability, 30 days (target 99.9%)",
+      "id": 17,
+      "datasource": "Prometheus",
+      "description": "Share of good events over the data Prometheus holds, up to 30 days. Errors: writes that failed (timeout / leadership lost). Red below target, green at or above.",
+      "gridPos": {
+        "h": 6,
+        "w": 5,
+        "x": 0,
+        "y": 19
+      },
+      "targets": [
+        {
+          "datasource": "Prometheus",
+          "expr": "1 - raft:write_availability:error_ratio_30d",
+          "legendFormat": "",
+          "refId": "S"
+        }
+      ],
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "value",
+        "justifyMode": "center"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "decimals": 3,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "#dc3c3d",
+                "value": null
+              },
+              {
+                "color": "#0aac23",
+                "value": 0.999
+              }
+            ]
+          },
+          "noValue": "no data yet"
+        },
+        "overrides": []
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Error budget left, 30 days (red < 0, yellow < 25%)",
+      "id": 19,
+      "datasource": "Prometheus",
+      "description": "1 - (30-day error ratio / 0.001). Negative means the SLO is breached.",
+      "gridPos": {
+        "h": 6,
+        "w": 5,
+        "x": 5,
+        "y": 19
+      },
+      "targets": [
+        {
+          "datasource": "Prometheus",
+          "expr": "raft:write_availability:budget_remaining_30d",
+          "legendFormat": "",
+          "refId": "U"
+        }
+      ],
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "value",
+        "justifyMode": "center"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "decimals": 1,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "#dc3c3d",
+                "value": null
+              },
+              {
+                "color": "#fbb315",
+                "value": 0
+              },
+              {
+                "color": "#0aac23",
+                "value": 0.25
+              }
+            ]
+          },
+          "noValue": "no data yet"
+        },
+        "overrides": []
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "Burn rate (dashed: red = page at 14.4\u00d7, yellow = ticket at 6\u00d7)",
+      "id": 23,
+      "datasource": "Prometheus",
+      "description": "Error ratio divided by the error budget (0.001). 1\u00d7 spends the budget in exactly 30 days. Fast-burn alert: 1h and 5m above 14.4\u00d7. Slow-burn alert: 6h and 30m above 6\u00d7.",
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 10,
+        "y": 19
+      },
+      "targets": [
+        {
+          "datasource": "Prometheus",
+          "expr": "raft:write_availability:burn_rate_1h",
+          "legendFormat": "1h window",
+          "refId": "V"
+        },
+        {
+          "datasource": "Prometheus",
+          "expr": "raft:write_availability:burn_rate_6h",
+          "legendFormat": "6h window",
+          "refId": "W"
+        }
+      ],
+      "options": {
+        "legend": {
+          "showLegend": true,
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 0,
+            "showPoints": "never",
+            "spanNulls": false,
+            "lineInterpolation": "linear",
+            "thresholdsStyle": {
+              "mode": "dashed"
+            },
+            "axisSoftMin": 0
+          },
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#338ced"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "transparent",
+                "value": null
+              },
+              {
+                "color": "#fbb315",
+                "value": 6
+              },
+              {
+                "color": "#dc3c3d",
+                "value": 14.4
+              }
+            ]
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "1h window"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#338ced"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "6h window"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#e76624"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "Error ratio, last 5 minutes",
+      "id": 25,
+      "datasource": "Prometheus",
+      "description": "Errors: writes that failed (timeout / leadership lost). Empty when there is no traffic.",
+      "gridPos": {
+        "h": 8,
+        "w": 6,
+        "x": 18,
+        "y": 19
+      },
+      "targets": [
+        {
+          "datasource": "Prometheus",
+          "expr": "raft:write_availability:error_ratio_5m",
+          "legendFormat": "5m error ratio",
+          "refId": "Y"
+        }
+      ],
+      "options": {
+        "legend": {
+          "showLegend": false,
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 0,
+            "showPoints": "never",
+            "spanNulls": false,
+            "lineInterpolation": "linear",
+            "thresholdsStyle": {
+              "mode": "off"
+            },
+            "axisSoftMin": 0
+          },
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#338ced"
+          }
+        },
+        "overrides": []
+      }
+    },
+    {
+      "type": "row",
+      "title": "Write latency (\u2264 50 ms): SLO 99.0% over 30 days",
+      "id": 26,
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 27
+      },
+      "panels": []
+    },
+    {
+      "type": "stat",
+      "title": "Write latency (\u2264 50 ms), 30 days (target 99.0%)",
+      "id": 27,
+      "datasource": "Prometheus",
+      "description": "Share of good events over the data Prometheus holds, up to 30 days. Errors: successful writes slower than 50 ms. Red below target, green at or above.",
+      "gridPos": {
+        "h": 6,
+        "w": 5,
+        "x": 0,
+        "y": 28
+      },
+      "targets": [
+        {
+          "datasource": "Prometheus",
+          "expr": "1 - raft:write_latency:error_ratio_30d",
+          "legendFormat": "",
+          "refId": "C"
+        }
+      ],
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "value",
+        "justifyMode": "center"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "decimals": 3,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "#dc3c3d",
+                "value": null
+              },
+              {
+                "color": "#0aac23",
+                "value": 0.99
+              }
+            ]
+          },
+          "noValue": "no data yet"
+        },
+        "overrides": []
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Error budget left, 30 days (red < 0, yellow < 25%)",
+      "id": 29,
+      "datasource": "Prometheus",
+      "description": "1 - (30-day error ratio / 0.01). Negative means the SLO is breached.",
+      "gridPos": {
+        "h": 6,
+        "w": 5,
+        "x": 5,
+        "y": 28
+      },
+      "targets": [
+        {
+          "datasource": "Prometheus",
+          "expr": "raft:write_latency:budget_remaining_30d",
+          "legendFormat": "",
+          "refId": "E"
+        }
+      ],
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "value",
+        "justifyMode": "center"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "decimals": 1,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "#dc3c3d",
+                "value": null
+              },
+              {
+                "color": "#fbb315",
+                "value": 0
+              },
+              {
+                "color": "#0aac23",
+                "value": 0.25
+              }
+            ]
+          },
+          "noValue": "no data yet"
+        },
+        "overrides": []
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "Burn rate (dashed: red = page at 14.4\u00d7, yellow = ticket at 6\u00d7)",
+      "id": 33,
+      "datasource": "Prometheus",
+      "description": "Error ratio divided by the error budget (0.01). 1\u00d7 spends the budget in exactly 30 days. Fast-burn alert: 1h and 5m above 14.4\u00d7. Slow-burn alert: 6h and 30m above 6\u00d7.",
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 10,
+        "y": 28
+      },
+      "targets": [
+        {
+          "datasource": "Prometheus",
+          "expr": "raft:write_latency:burn_rate_1h",
+          "legendFormat": "1h window",
+          "refId": "F"
+        },
+        {
+          "datasource": "Prometheus",
+          "expr": "raft:write_latency:burn_rate_6h",
+          "legendFormat": "6h window",
+          "refId": "G"
+        }
+      ],
+      "options": {
+        "legend": {
+          "showLegend": true,
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 0,
+            "showPoints": "never",
+            "spanNulls": false,
+            "lineInterpolation": "linear",
+            "thresholdsStyle": {
+              "mode": "dashed"
+            },
+            "axisSoftMin": 0
+          },
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#338ced"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "transparent",
+                "value": null
+              },
+              {
+                "color": "#fbb315",
+                "value": 6
+              },
+              {
+                "color": "#dc3c3d",
+                "value": 14.4
+              }
+            ]
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "1h window"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#338ced"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "6h window"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#e76624"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "Error ratio, last 5 minutes",
+      "id": 35,
+      "datasource": "Prometheus",
+      "description": "Errors: successful writes slower than 50 ms. Empty when there is no traffic.",
+      "gridPos": {
+        "h": 8,
+        "w": 6,
+        "x": 18,
+        "y": 28
+      },
+      "targets": [
+        {
+          "datasource": "Prometheus",
+          "expr": "raft:write_latency:error_ratio_5m",
+          "legendFormat": "5m error ratio",
+          "refId": "I"
+        }
+      ],
+      "options": {
+        "legend": {
+          "showLegend": false,
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 0,
+            "showPoints": "never",
+            "spanNulls": false,
+            "lineInterpolation": "linear",
+            "thresholdsStyle": {
+              "mode": "off"
+            },
+            "axisSoftMin": 0
+          },
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#338ced"
+          }
+        },
+        "overrides": []
+      }
+    }
+  ]
+}

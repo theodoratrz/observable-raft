@@ -77,4 +77,41 @@ jobs:
           pip install -r requirements.txt
           ./generate.sh
       - name: byte-compile
-        run: python -m compileall -q python_client
+        run: python -m compileall -q -x '/\.venv/' python_client monitoring scripts
+      - name: load generator tests
+        working-directory: python_client
+        run: python -m unittest -v test_loadgen
+      - name: alert sink tests
+        run: python -m unittest -v monitoring/test_alert_sink.py
+
+  monitoring:
+    name: prometheus rules · alertmanager · dashboards
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: generated files are up to date
+        run: |
+          pip install pyyaml
+          python monitoring/rules/gen_rule_tests.py
+          python monitoring/grafana/gen_slo_dashboard.py
+          git diff --exit-code -- monitoring/
+      - name: promtool check config
+        run: >
+          docker run --rm
+          -v "$PWD/monitoring/prometheus.yml:/etc/prometheus-config/prometheus.yml:ro"
+          -v "$PWD/monitoring/rules:/etc/prometheus-rules:ro"
+          --entrypoint promtool prom/prometheus:v3.5.0
+          check config /etc/prometheus-config/prometheus.yml
+      - name: promtool test rules
+        run: >
+          docker run --rm -v "$PWD/monitoring:/m:ro"
+          --entrypoint promtool prom/prometheus:v3.5.0
+          test rules /m/rules/raft-slo.rules.test.yml
+      - name: amtool check-config
+        run: >
+          docker run --rm -v "$PWD/monitoring:/m:ro"
+          --entrypoint amtool prom/alertmanager:v0.28.1
+          check-config /m/alertmanager.yml

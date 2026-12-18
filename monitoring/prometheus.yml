@@ -1,0 +1,30 @@
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+rule_files:
+  - /etc/prometheus-rules/raft-slo.rules.yml
+
+alerting:
+  alertmanagers:
+    - static_configs:
+        - targets: ['alertmanager:9093']
+
+scrape_configs:
+  # 1s so that a leaderless period of a few seconds shows up in the leader
+  # availability SLI (raft:sli_leader_available is evaluated every 1s).
+  # Each target also defines the cluster size used for "majority" in that
+  # SLI, so list every Raft node here.
+  - job_name: raft
+    scrape_interval: 1s
+    scrape_timeout: 900ms
+    static_configs:
+      - targets: ['raft-cluster-0.raft:9090', 'raft-cluster-1.raft:9090', 'raft-cluster-2.raft:9090']
+
+  - job_name: alertmanager
+    static_configs:
+      - targets: ['alertmanager:9093']
+
+  - job_name: prometheus
+    static_configs:
+      - targets: ['localhost:9090']

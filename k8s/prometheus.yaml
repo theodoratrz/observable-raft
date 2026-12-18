@@ -1,17 +1,16 @@
+# Config and rules come from files in monitoring/, loaded into ConfigMaps by
+# scripts/deploy-k3s.sh (prometheus-config, prometheus-rules), so promtool can
+# test exactly what is deployed.
 apiVersion: v1
-kind: ConfigMap
+kind: PersistentVolumeClaim
 metadata:
-  name: prometheus-config
+  name: prometheus-data
   namespace: raft-system
-data:
-  prometheus.yml: |
-    global:
-      scrape_interval: 5s
-      evaluation_interval: 5s
-    scrape_configs:
-    - job_name: 'raft'
-      static_configs:
-      - targets: ['raft-cluster-0.raft:9090', 'raft-cluster-1.raft:9090', 'raft-cluster-2.raft:9090']
+spec:
+  accessModes: ["ReadWriteOnce"]
+  resources:
+    requests:
+      storage: 2Gi
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -20,6 +19,9 @@ metadata:
   namespace: raft-system
 spec:
   replicas: 1
+  # The data volume is ReadWriteOnce: stop the old pod before starting the new.
+  strategy:
+    type: Recreate
   selector:
     matchLabels:
       app: prometheus
@@ -28,6 +30,8 @@ spec:
       labels:
         app: prometheus
     spec:
+      securityContext:
+        fsGroup: 65534
       containers:
       - name: prometheus
         image: prom/prometheus:v3.5.0
@@ -35,13 +39,26 @@ spec:
         - containerPort: 9090
         volumeMounts:
         - name: config
-          mountPath: /etc/prometheus
+          mountPath: /etc/prometheus-config
+        - name: rules
+          mountPath: /etc/prometheus-rules
+        - name: data
+          mountPath: /prometheus
         args:
-          - '--config.file=/etc/prometheus/prometheus.yml'
+          - '--config.file=/etc/prometheus-config/prometheus.yml'
+          - '--storage.tsdb.path=/prometheus'
+          # Keeps the full 30-day SLO window.
+          - '--storage.tsdb.retention.time=31d'
       volumes:
       - name: config
         configMap:
           name: prometheus-config
+      - name: rules
+        configMap:
+          name: prometheus-rules
+      - name: data
+        persistentVolumeClaim:
+          claimName: prometheus-data
 ---
 apiVersion: v1
 kind: Service

@@ -1,0 +1,26 @@
+# Alertmanager: every alert goes to alert-sink, an in-cluster webhook that
+# records when each notification arrived (used to measure time-to-alert in
+# chaos runs, and as the trigger feed for the incident agent).
+#
+# In production, severity=page would route to a pager and severity=ticket to
+# a ticket queue; here both go to the sink, labelled by severity.
+route:
+  receiver: alert-sink
+  group_by: [alertname, slo]
+  # Low group_wait so notification delay mostly reflects detection time.
+  # The production default (30s) batches more but delays the first page.
+  group_wait: 5s
+  group_interval: 1m
+  repeat_interval: 4h
+
+receivers:
+  - name: alert-sink
+    webhook_configs:
+      - url: http://alert-sink:8080/alerts
+        send_resolved: true
+
+inhibit_rules:
+  # If a fast burn is paging, the matching slow-burn ticket adds nothing.
+  - source_matchers: [window="fast"]
+    target_matchers: [window="slow"]
+    equal: [slo]

@@ -40,6 +40,22 @@ variable "prometheus_image" {
   default     = "prom/prometheus:v3.5.0"
 }
 
+variable "prometheus_volume_size" {
+  description = "Prometheus TSDB volume; holds the 31-day retention the 30-day SLO window needs."
+  type        = string
+  default     = "2Gi"
+}
+
+variable "alertmanager_image" {
+  type    = string
+  default = "prom/alertmanager:v0.28.1"
+}
+
+variable "alert_sink_image" {
+  type    = string
+  default = "python:3.11.11-slim-bookworm"
+}
+
 variable "grafana_image" {
   type    = string
   default = "grafana/grafana:12.1.1"

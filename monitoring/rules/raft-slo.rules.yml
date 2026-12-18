@@ -1,0 +1,240 @@
+# SLIs, SLO error ratios and multi-window burn-rate alerts for the Raft
+# cluster. Rationale and targets: docs/slo.md. Unit tests:
+# monitoring/rules/raft-slo.rules.test.yml (promtool test rules).
+#
+# SLOs (30-day window):
+#   leader_availability  99.9%  a majority of nodes agree on a leader in one term
+#   write_availability   99.9%  Propose answered PROPOSE_OK (NOT_LEADER excluded)
+#   write_latency        99%    successful Proposes answered within 50ms
+#
+# Burn-rate alerts follow the multi-window, multi-burn-rate pattern from the
+# Google SRE Workbook, chapter 5 ("Alerting on SLOs"):
+#   fast burn: 14.4x over 1h AND 5m  -> 2% of the 30d budget in 1 hour (page)
+#   slow burn:  6x   over 6h AND 30m -> 5% of the 30d budget in 6 hours (ticket)
+# The short window makes the alert stop soon after the problem stops.
+
+groups:
+  # Evaluated every second, matching the 1s scrape interval of the raft job,
+  # so a leaderless period of a few seconds is visible.
+  - name: raft-sli-instant
+    interval: 1s
+    rules:
+      # 1 if a majority of nodes report knowing a leader for the same term,
+      # else 0. Cluster size = number of configured raft scrape targets
+      # (up{job="raft"} exists for each, reachable or not), so the majority
+      # is 2 of 3, 3 of 5, and so on. Grouping by term means a partitioned
+      # node that keeps raising its own term cannot make a healthy majority
+      # look leaderless. A node that cannot be scraped does not count.
+      #
+      # "No majority" is recorded as 0 only once Prometheus has scrape
+      # results for the raft targets (up{job="raft"} exists, 0 or 1). Before
+      # the first scrape after a Prometheus restart there is no data, and
+      # recording 0 there made a healthy cluster page (found in the Phase 1
+      # baseline run; see docs/slo.md).
+      - record: raft:sli_leader_available
+        expr: |
+          (
+            max(
+              count_values("term", raft_current_term and on(instance) (raft_leader_known == 1))
+            ) >= bool scalar(floor(count(up{job="raft"}) / 2) + 1)
+          )
+          or on() (0 * count(up{job="raft"}))
+
+  - name: raft-sli-windows
+    interval: 5s
+    rules:
+      # Leader availability: error ratio = fraction of 1s evaluations with no
+      # majority leader.
+      - record: raft:leader_availability:error_ratio_5m
+        expr: 1 - avg_over_time(raft:sli_leader_available[5m])
+      - record: raft:leader_availability:error_ratio_30m
+        expr: 1 - avg_over_time(raft:sli_leader_available[30m])
+      - record: raft:leader_availability:error_ratio_1h
+        expr: 1 - avg_over_time(raft:sli_leader_available[1h])
+      - record: raft:leader_availability:error_ratio_6h
+        expr: 1 - avg_over_time(raft:sli_leader_available[6h])
+
+      # Write availability: failed writes / writes that reached a leader.
+      # NOT_LEADER answers are redirects, not failures, and are excluded.
+      # Blind spot: writes that never reach any node (connection refused,
+      # node gone mid-request) are invisible here; the leader availability
+      # SLI and the client-side load generator cover that.
+      - record: raft:write_availability:error_ratio_5m
+        expr: |
+          sum(rate(raft_proposals_total{result=~"timeout|leadership_lost"}[5m]))
+          / sum(rate(raft_proposals_total{result!="not_leader"}[5m]))
+      - record: raft:write_availability:error_ratio_30m
+        expr: |
+          sum(rate(raft_proposals_total{result=~"timeout|leadership_lost"}[30m]))
+          / sum(rate(raft_proposals_total{result!="not_leader"}[30m]))
+      - record: raft:write_availability:error_ratio_1h
+        expr: |
+          sum(rate(raft_proposals_total{result=~"timeout|leadership_lost"}[1h]))
+          / sum(rate(raft_proposals_total{result!="not_leader"}[1h]))
+      - record: raft:write_availability:error_ratio_6h
+        expr: |
+          sum(rate(raft_proposals_total{result=~"timeout|leadership_lost"}[6h]))
+          / sum(rate(raft_proposals_total{result!="not_leader"}[6h]))
+
+      # Write latency: fraction of successful writes slower than 50ms
+      # (le="0.05" is a histogram bucket boundary).
+      - record: raft:write_latency:error_ratio_5m
+        expr: |
+          1 - (
+            sum(rate(raft_propose_duration_seconds_bucket{result="ok",le="0.05"}[5m]))
+            / sum(rate(raft_propose_duration_seconds_count{result="ok"}[5m]))
+          )
+      - record: raft:write_latency:error_ratio_30m
+        expr: |
+          1 - (
+            sum(rate(raft_propose_duration_seconds_bucket{result="ok",le="0.05"}[30m]))
+            / sum(rate(raft_propose_duration_seconds_count{result="ok"}[30m]))
+          )
+      - record: raft:write_latency:error_ratio_1h
+        expr: |
+          1 - (
+            sum(rate(raft_propose_duration_seconds_bucket{result="ok",le="0.05"}[1h]))
+            / sum(rate(raft_propose_duration_seconds_count{result="ok"}[1h]))
+          )
+      - record: raft:write_latency:error_ratio_6h
+        expr: |
+          1 - (
+            sum(rate(raft_propose_duration_seconds_bucket{result="ok",le="0.05"}[6h]))
+            / sum(rate(raft_propose_duration_seconds_count{result="ok"}[6h]))
+          )
+
+      # Burn rate = error ratio / error budget ratio (1 - SLO). 1.0 spends
+      # the budget exactly over 30 days. For dashboards.
+      - record: raft:leader_availability:burn_rate_1h
+        expr: raft:leader_availability:error_ratio_1h / 0.001
+      - record: raft:leader_availability:burn_rate_6h
+        expr: raft:leader_availability:error_ratio_6h / 0.001
+      - record: raft:write_availability:burn_rate_1h
+        expr: raft:write_availability:error_ratio_1h / 0.001
+      - record: raft:write_availability:burn_rate_6h
+        expr: raft:write_availability:error_ratio_6h / 0.001
+      - record: raft:write_latency:burn_rate_1h
+        expr: raft:write_latency:error_ratio_1h / 0.01
+      - record: raft:write_latency:burn_rate_6h
+        expr: raft:write_latency:error_ratio_6h / 0.01
+
+  # 30-day budget accounting. Downsampled to 1m first so the 30d window
+  # scans 43,200 samples instead of 2.6 million.
+  - name: raft-slo-budget
+    interval: 1m
+    rules:
+      - record: raft:sli_leader_available:avg_1m
+        expr: avg_over_time(raft:sli_leader_available[1m])
+      - record: raft:leader_availability:error_ratio_30d
+        expr: 1 - avg_over_time(raft:sli_leader_available:avg_1m[30d])
+      - record: raft:write_availability:error_ratio_30d
+        expr: |
+          sum(increase(raft_proposals_total{result=~"timeout|leadership_lost"}[30d]))
+          / sum(increase(raft_proposals_total{result!="not_leader"}[30d]))
+      - record: raft:write_latency:error_ratio_30d
+        expr: |
+          1 - (
+            sum(increase(raft_propose_duration_seconds_bucket{result="ok",le="0.05"}[30d]))
+            / sum(increase(raft_propose_duration_seconds_count{result="ok"}[30d]))
+          )
+      # Fraction of the 30-day error budget left (negative = SLO breached).
+      # Only covers the data Prometheus holds; see docs/slo.md.
+      - record: raft:leader_availability:budget_remaining_30d
+        expr: 1 - raft:leader_availability:error_ratio_30d / 0.001
+      - record: raft:write_availability:budget_remaining_30d
+        expr: 1 - raft:write_availability:error_ratio_30d / 0.001
+      - record: raft:write_latency:budget_remaining_30d
+        expr: 1 - raft:write_latency:error_ratio_30d / 0.01
+
+  - name: raft-slo-alerts
+    interval: 5s
+    rules:
+      - alert: RaftLeaderAvailabilityFastBurn
+        expr: |
+          raft:leader_availability:error_ratio_1h > (14.4 * 0.001)
+          and raft:leader_availability:error_ratio_5m > (14.4 * 0.001)
+        labels:
+          severity: page
+          slo: leader_availability
+          window: fast
+        annotations:
+          summary: "No majority leader for >1.44% of the last hour and of the last 5 minutes"
+          description: "Burning the 30d leader-availability budget (99.9%) at >=14.4x. See the 1h error ratio on the SLO dashboard."
+          runbook: docs/runbooks/raft-leader-availability.md
+
+      - alert: RaftLeaderAvailabilitySlowBurn
+        expr: |
+          raft:leader_availability:error_ratio_6h > (6 * 0.001)
+          and raft:leader_availability:error_ratio_30m > (6 * 0.001)
+        labels:
+          severity: ticket
+          slo: leader_availability
+          window: slow
+        annotations:
+          summary: "No majority leader for >0.6% of the last 6 hours and of the last 30 minutes"
+          description: "Burning the 30d leader-availability budget at >=6x. See the 6h error ratio on the SLO dashboard."
+          runbook: docs/runbooks/raft-leader-availability.md
+
+      - alert: RaftWriteAvailabilityFastBurn
+        expr: |
+          raft:write_availability:error_ratio_1h > (14.4 * 0.001)
+          and raft:write_availability:error_ratio_5m > (14.4 * 0.001)
+        labels:
+          severity: page
+          slo: write_availability
+          window: fast
+        annotations:
+          summary: "More than 1.44% of writes failed over the last hour and the last 5 minutes"
+          description: "Burning the 30d write-availability budget (99.9%) at >=14.4x. See the 1h error ratio on the SLO dashboard."
+          runbook: docs/runbooks/raft-write-availability.md
+
+      - alert: RaftWriteAvailabilitySlowBurn
+        expr: |
+          raft:write_availability:error_ratio_6h > (6 * 0.001)
+          and raft:write_availability:error_ratio_30m > (6 * 0.001)
+        labels:
+          severity: ticket
+          slo: write_availability
+          window: slow
+        annotations:
+          summary: "More than 0.6% of writes failed over the last 6 hours and the last 30 minutes"
+          description: "Burning the 30d write-availability budget at >=6x. See the 6h error ratio on the SLO dashboard."
+          runbook: docs/runbooks/raft-write-availability.md
+
+      - alert: RaftWriteLatencyFastBurn
+        expr: |
+          raft:write_latency:error_ratio_1h > (14.4 * 0.01)
+          and raft:write_latency:error_ratio_5m > (14.4 * 0.01)
+        labels:
+          severity: page
+          slo: write_latency
+          window: fast
+        annotations:
+          summary: "More than 14.4% of successful writes took over 50ms (last hour and last 5 minutes)"
+          description: "Burning the 30d write-latency budget (99% under 50ms) at >=14.4x. See the 1h slow ratio on the SLO dashboard."
+          runbook: docs/runbooks/raft-write-latency.md
+
+      - alert: RaftWriteLatencySlowBurn
+        expr: |
+          raft:write_latency:error_ratio_6h > (6 * 0.01)
+          and raft:write_latency:error_ratio_30m > (6 * 0.01)
+        labels:
+          severity: ticket
+          slo: write_latency
+          window: slow
+        annotations:
+          summary: "More than 6% of successful writes took over 50ms (last 6 hours and last 30 minutes)"
+          description: "Burning the 30d write-latency budget at >=6x. See the 6h slow ratio on the SLO dashboard."
+          runbook: docs/runbooks/raft-write-latency.md
+
+      # Not an SLO alert: tells the responder which node is gone. Ticket
+      # severity, because one node down does not by itself hurt users.
+      - alert: RaftNodeDown
+        expr: up{job="raft"} == 0
+        for: 1m
+        labels:
+          severity: ticket
+        annotations:
+          summary: "Prometheus cannot scrape {{ $labels.instance }}"
+          description: "{{ $labels.instance }} has been unreachable for over 1 minute. The cluster tolerates one node down; a second one stops writes."
+          runbook: docs/runbooks/raft-node-down.md

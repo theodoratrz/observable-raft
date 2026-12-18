@@ -6,38 +6,58 @@ cd "$(dirname "$0")/.."
 IMAGE_TAG="raft:latest"
 NAMESPACE="raft-system"
 
-echo "==> Building Docker image ($IMAGE_TAG)"
-docker build -t "$IMAGE_TAG" .
-
-if command -v k3s >/dev/null 2>&1; then
-  echo "==> Importing image into k3s containerd"
-  docker save "$IMAGE_TAG" | sudo k3s ctr images import -
-elif command -v k3d >/dev/null 2>&1; then
-  CLUSTER_NAME="${K3D_CLUSTER_NAME:-raft}"
-  echo "==> Importing image into k3d cluster '$CLUSTER_NAME'"
-  k3d image import "$IMAGE_TAG" -c "$CLUSTER_NAME"
+if [ "${SKIP_IMAGE_BUILD:-0}" = 1 ]; then
+  echo "==> SKIP_IMAGE_BUILD=1: using the $IMAGE_TAG already in the cluster"
 else
-  echo "Neither k3s nor k3d found on PATH. Install one of them first:" >&2
-  echo "  k3s (Linux only):  curl -sfL https://get.k3s.io | sh -" >&2
-  echo "  k3d (cross-platform, runs k3s in Docker): https://k3d.io" >&2
-  exit 1
+  echo "==> Building Docker image ($IMAGE_TAG)"
+  docker build -t "$IMAGE_TAG" .
+
+  if command -v k3s >/dev/null 2>&1; then
+    echo "==> Importing image into k3s containerd"
+    docker save "$IMAGE_TAG" | sudo k3s ctr images import -
+  elif command -v k3d >/dev/null 2>&1; then
+    CLUSTER_NAME="${K3D_CLUSTER_NAME:-raft}"
+    echo "==> Importing image into k3d cluster '$CLUSTER_NAME'"
+    k3d image import "$IMAGE_TAG" -c "$CLUSTER_NAME"
+  else
+    echo "Neither k3s nor k3d found on PATH. Install one of them first:" >&2
+    echo "  k3s (Linux only):  curl -sfL https://get.k3s.io | sh -" >&2
+    echo "  k3d (cross-platform, runs k3s in Docker): https://k3d.io" >&2
+    exit 1
+  fi
 fi
+
+# Creates or updates a ConfigMap from files: configmap NAME key=path ...
+configmap() {
+  local name="$1"; shift
+  local args=()
+  for f in "$@"; do args+=("--from-file=$f"); done
+  kubectl create configmap "$name" "${args[@]}" -n "$NAMESPACE" \
+    --dry-run=client -o yaml | kubectl apply -f -
+}
 
 echo "==> Applying manifests"
 kubectl apply -f k8s/namespace.yaml
+
+echo "==> Loading config files from monitoring/ and dashboards into ConfigMaps"
+configmap prometheus-config prometheus.yml=monitoring/prometheus.yml
+configmap prometheus-rules raft-slo.rules.yml=monitoring/rules/raft-slo.rules.yml
+configmap alertmanager-config alertmanager.yml=monitoring/alertmanager.yml
+configmap alert-sink-script alert_sink.py=monitoring/alert_sink.py
+configmap grafana-dashboards \
+  raft-cluster.json=grafana-dashboard.json \
+  raft-slo.json=monitoring/grafana/raft-slo-dashboard.json
+
+# The old inline Prometheus ConfigMap was replaced by prometheus-config above;
+# the Deployment no longer mounts anything else.
 kubectl apply -f k8s/prometheus.yaml
+kubectl apply -f k8s/alertmanager.yaml
 kubectl apply -f k8s/grafana.yaml
 kubectl apply -f k8s/raft-deployment.yaml
 kubectl apply -f k8s/raft-service.yaml
 
-echo "==> Loading Grafana dashboard JSON into a ConfigMap"
-kubectl create configmap grafana-dashboards \
-  --from-file=raft-cluster.json=grafana-dashboard.json \
-  -n "$NAMESPACE" \
-  --dry-run=client -o yaml | kubectl apply -f -
-
-echo "==> Restarting Grafana so it picks up the dashboard ConfigMap"
-kubectl rollout restart deployment/grafana -n "$NAMESPACE"
+echo "==> Restarting monitoring so it picks up ConfigMap changes"
+kubectl rollout restart deployment/prometheus deployment/alertmanager deployment/alert-sink deployment/grafana -n "$NAMESPACE"
 
 echo "==> Waiting for the raft StatefulSet to become ready"
 kubectl rollout status statefulset/raft-cluster -n "$NAMESPACE" --timeout=120s
