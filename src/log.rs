@@ -1,5 +1,5 @@
 use crate::raft::LogEntry;
-use crate::storage::LogFile;
+use crate::storage::{LogFile, SyncObserver};
 use crate::types::*;
 use std::io;
 use std::path::Path;
@@ -43,6 +43,13 @@ impl Log {
             entries,
             file: Some(file),
         })
+    }
+
+    /// Reports the duration of every later fsync of the log file.
+    pub fn set_sync_observer(&mut self, observer: SyncObserver) {
+        if let Some(file) = &mut self.file {
+            file.set_sync_observer(observer);
+        }
     }
 
     pub fn get(&self, index: u64) -> Option<&LogEntry> {

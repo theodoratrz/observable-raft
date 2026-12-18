@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 use crate::log::Log;
 use crate::metrics::RaftMetrics;
 use crate::raft::{AppendEntries, AppendEntriesResponse, RequestVote, RequestVoteResponse};
-use crate::storage::{HardState, MetaFile};
+use crate::storage::{HardState, MetaFile, SyncObserver};
 use crate::types::*;
 use election::VoteState;
 use rand::Rng;
@@ -48,6 +48,27 @@ fn random_election_timeout() -> Duration {
     Duration::from_millis(rand::thread_rng().gen_range(300..600))
 }
 
+/// fsyncs slower than this are also logged with their exact duration
+/// (the histogram only says which bucket they fell in).
+const SLOW_FSYNC: Duration = Duration::from_millis(250);
+
+fn fsync_observer(id: NodeId, histogram: prometheus::HistogramVec) -> SyncObserver {
+    SyncObserver::new(move |op, call, elapsed| {
+        histogram
+            .with_label_values(&[op, call])
+            .observe(elapsed.as_secs_f64());
+        if elapsed > SLOW_FSYNC {
+            tracing::warn!(
+                node_id = id,
+                op,
+                call,
+                seconds = elapsed.as_secs_f64(),
+                "Slow fsync"
+            );
+        }
+    })
+}
+
 impl Node {
     /// A node whose state lives only in memory.
     pub fn new(id: NodeId, nodes: Vec<NodeId>) -> Self {
@@ -82,10 +103,18 @@ impl Node {
         id: NodeId,
         nodes: Vec<NodeId>,
         election_timeout: Duration,
-        log: Log,
-        meta: Option<MetaFile>,
+        mut log: Log,
+        mut meta: Option<MetaFile>,
     ) -> Self {
         let (changes, _) = watch::channel(0);
+        let metrics = RaftMetrics::new(id).ok();
+        if let Some(m) = &metrics {
+            let observer = fsync_observer(id, m.fsync_seconds.clone());
+            log.set_sync_observer(observer.clone());
+            if let Some(meta) = &mut meta {
+                meta.set_sync_observer(observer);
+            }
+        }
         Self {
             id,
             current_term: 0,
@@ -98,7 +127,7 @@ impl Node {
             vote_state: None,
             nodes,
             replication_state: None,
-            metrics: RaftMetrics::new(id).ok(),
+            metrics,
             leader_id: None,
             meta,
             changes,
@@ -936,6 +965,38 @@ mod tests {
     }
 
     // Persistence across restarts
+
+    #[test]
+    fn fsync_histogram_counts_each_sync_call() {
+        let dir = TempDir::new("node-fsync");
+        let mut node = Node::open(1, vec![1, 2, 3], dir.path()).unwrap();
+        node.handle_request_vote(&RequestVote {
+            term: 3,
+            candidate_id: 2,
+            last_log_index: 0,
+            last_log_term: 0,
+        });
+        node.handle_append_entries(&AppendEntries {
+            term: 3,
+            leader_id: 2,
+            prev_log_index: 0,
+            prev_log_term: 0,
+            entries: vec![LogEntry {
+                term: 3,
+                index: 1,
+                command: b"x".to_vec(),
+            }],
+            leader_commit: 0,
+        });
+        let h = &node.metrics().unwrap().fsync_seconds;
+        let count = |op, call| h.with_label_values(&[op, call]).get_sample_count();
+        // A vote in a newer term saves twice: become_follower persists
+        // (term 3, no vote), then the vote persists (term 3, voted for 2).
+        assert_eq!(count("meta", "sync_all"), 2);
+        assert_eq!(count("meta", "dir_sync_all"), 2);
+        assert_eq!(count("append", "sync_data"), 1);
+        assert_eq!(count("truncate", "sync_all"), 0);
+    }
 
     #[test]
     fn restarted_node_keeps_term_and_vote() {

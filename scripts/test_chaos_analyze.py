@@ -55,6 +55,10 @@ def write_run(d: str, *, new_leader: bool = True) -> None:
         "write_availability": 0.999867, "write_latency_le_50ms": 0.999, "server_p99_ms": 7.0,
         "elections": {}, "max_term": 107, "fsyncs_over_250ms": {},
         "alerts_fired_first_seen": {"RaftNodeDown": T + 75.0, "OldAlert": T - 3600},
+        "fsync": {
+            "raft-cluster-1.raft:9090": {"calls": 9000.0, "over_250ms": 2.0, "max_at_most_s": 1.0},
+            "raft-cluster-2.raft:9090": {"calls": 9000.0, "over_250ms": 0.0, "max_at_most_s": 0.01},
+        },
     }
     json.dump(prom, open(os.path.join(d, "prom.json"), "w"))
     alerts = [
@@ -73,6 +77,11 @@ def write_run(d: str, *, new_leader: bool = True) -> None:
         "raft-cluster-1.log": [(T + 0.4, tracing("Candidate sending RequestVote", node_id=2, current_term=107))],
         "raft-cluster-2.log": [],
     }
+    logs["raft-cluster-1.log"] += [
+        (T + 0.2, tracing("Slow fsync", node_id=2, op='"append"', call='"sync_data"', seconds=0.31)),
+        (T + 0.25, tracing("Slow fsync", node_id=2, op='"meta"', call='"dir_sync_all"', seconds=0.92)),
+        (T - 900, tracing("Slow fsync", node_id=2, op='"append"', call='"sync_data"', seconds=4.0)),  # before load
+    ]
     if new_leader:
         logs["raft-cluster-1.log"].append((T + 0.812, tracing("Node became leader", node_id=2, term=107)))
     for name, lines in logs.items():
@@ -116,6 +125,16 @@ class AnalyzeTests(unittest.TestCase):
         self.assertEqual(al["fired_prometheus"], {"RaftNodeDown": {"first_firing": T + 75.0, "seconds_after_inject": 75.0}})
         self.assertEqual(al["delivered_to_sink"], {"RaftNodeDown": {"received_at": T + 80.5, "seconds_after_inject": 80.5}})
         self.assertIn("new leader raft-cluster-1 term 107 after 0.812s", ca.brief(a))
+
+        f = a["fsync"]
+        self.assertEqual(f["max_s_any_pod"], 0.92)
+        one = f["per_pod"]["raft-cluster-1"]
+        self.assertEqual((one["over_250ms_logged"], one["over_250ms_prometheus"]), (2, 2.0))
+        self.assertEqual((one["max_s_logged"], one["max_at_most_s_prometheus"]), (0.92, 1.0))
+        self.assertEqual(one["slow_calls"][1]["call"], "dir_sync_all")
+        two = f["per_pod"]["raft-cluster-2"]
+        self.assertEqual((two["over_250ms_logged"], two["max_s_logged"], two["max_at_most_s_prometheus"]), (0, None, 0.01))
+        self.assertIn("slowest fsync 0.92s", ca.brief(a))
 
     def test_no_election(self):
         with tempfile.TemporaryDirectory() as d:

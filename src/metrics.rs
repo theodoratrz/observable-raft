@@ -12,6 +12,10 @@ pub const PROPOSE_RESULTS: [&str; 4] = ["ok", "not_leader", "timeout", "leadersh
 const LATENCY_BUCKETS: &[f64] = &[
     0.0005, 0.001, 0.0025, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1.0, 2.5, 5.0,
 ];
+/// fsync stalls of several seconds have been seen; keep them out of +Inf.
+const FSYNC_BUCKETS: &[f64] = &[
+    0.0005, 0.001, 0.0025, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1.0, 2.5, 5.0, 10.0, 30.0,
+];
 
 #[derive(Clone, Debug)]
 pub struct RaftMetrics {
@@ -32,6 +36,7 @@ pub struct RaftMetrics {
     pub peer_rpc_duration_seconds: HistogramVec,
     pub peer_rpc_errors: IntCounterVec,
     pub storage_sync_seconds: HistogramVec,
+    pub fsync_seconds: HistogramVec,
     registry: Arc<Registry>,
 }
 
@@ -94,6 +99,14 @@ impl RaftMetrics {
             .buckets(LATENCY_BUCKETS.to_vec()),
             &["op"],
         )?;
+        let fsync_seconds = HistogramVec::new(
+            HistogramOpts::new(
+                "raft_fsync_seconds",
+                "Duration of each fsync call alone (sync_data / sync_all), by operation and call",
+            )
+            .buckets(FSYNC_BUCKETS.to_vec()),
+            &["op", "call"],
+        )?;
 
         registry.register(Box::new(elections_won.clone()))?;
         registry.register(Box::new(votes_received.clone()))?;
@@ -110,6 +123,7 @@ impl RaftMetrics {
         registry.register(Box::new(peer_rpc_duration_seconds.clone()))?;
         registry.register(Box::new(peer_rpc_errors.clone()))?;
         registry.register(Box::new(storage_sync_seconds.clone()))?;
+        registry.register(Box::new(fsync_seconds.clone()))?;
 
         node_id_gauge.set(node_id as i64);
 
@@ -135,6 +149,7 @@ impl RaftMetrics {
             peer_rpc_duration_seconds,
             peer_rpc_errors,
             storage_sync_seconds,
+            fsync_seconds,
             registry: Arc::new(registry),
         })
     }

@@ -46,6 +46,41 @@ def query_range(base: str, expr: str, start: float, end: float, step: float) -> 
         return json.load(resp)["data"]["result"]
 
 
+def max_bucket_bound(buckets: dict[str, float]) -> float | None:
+    """Upper bound on the largest observation in a window, from cumulative
+    histogram bucket increases {le: count}: the smallest bucket that holds
+    every observation. None if there were no observations; inf if some fell
+    above the highest finite bucket."""
+    bounds = sorted((float(le), count) for le, count in buckets.items())
+    if not bounds:
+        return None
+    total = bounds[-1][1]  # le="+Inf"
+    if total < 0.5:  # increase() can extrapolate to small fractions
+        return None
+    for le, count in bounds:
+        if count >= total - 0.5:
+            return le
+    return math.inf
+
+
+def fsync_by_instance(base: str, w: str, end: float) -> dict:
+    """raft_fsync_seconds (the sync call alone) per instance."""
+    per: dict[str, dict] = {}
+    for r in query(base, f"sum by (instance, le) (increase(raft_fsync_seconds_bucket[{w}]))", end):
+        inst = r["metric"].get("instance", "")
+        per.setdefault(inst, {})[r["metric"]["le"]] = float(r["value"][1])
+    out = {}
+    for inst, buckets in sorted(per.items()):
+        total = buckets.get("+Inf", 0.0)
+        bound = max_bucket_bound(buckets)
+        out[inst] = {
+            "calls": round(total, 3),
+            "over_250ms": round(total - buckets.get("0.25", 0.0), 3),
+            "max_at_most_s": None if bound is None else ("+Inf" if math.isinf(bound) else bound),
+        }
+    return out
+
+
 def window_report(base: str, start: float, end: float) -> dict:
     seconds = max(1, int(round(end - start)))
     w = f"{seconds}s"
@@ -90,6 +125,9 @@ def window_report(base: str, start: float, end: float) -> dict:
             "instance",
         ),
         "fsyncs_total": by_label(f"sum by (instance) (increase(raft_storage_sync_seconds_count[{w}]))", "instance"),
+        # fsync_* use raft_fsync_seconds, the sync call alone; the two above
+        # use raft_storage_sync_seconds (write + sync).
+        "fsync": fsync_by_instance(base, w, end),
         "alerts_fired_first_seen": fired,
         "notes": "increase() extrapolates to the window edges, so counts can be fractional.",
     }

@@ -22,6 +22,8 @@
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 const META_FILE: &str = "meta";
 const META_TMP_FILE: &str = "meta.tmp";
@@ -40,6 +42,40 @@ pub fn fnv1a(data: &[u8]) -> u32 {
 
 fn sync_dir(dir: &Path) -> io::Result<()> {
     File::open(dir)?.sync_all()
+}
+
+/// Receives the duration of every fsync call made after it is attached:
+/// `(op, call, duration)` where `op` is `meta`, `append` or `truncate` and
+/// `call` is `sync_data`, `sync_all` or `dir_sync_all`. Only the sync call
+/// itself is timed, not the write before it.
+#[derive(Clone)]
+pub struct SyncObserver(Arc<dyn Fn(&'static str, &'static str, Duration) + Send + Sync>);
+
+impl SyncObserver {
+    pub fn new(f: impl Fn(&'static str, &'static str, Duration) + Send + Sync + 'static) -> Self {
+        Self(Arc::new(f))
+    }
+}
+
+impl std::fmt::Debug for SyncObserver {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("SyncObserver")
+    }
+}
+
+/// Runs one sync call, reporting its duration to `observer` (if any).
+fn timed(
+    observer: &Option<SyncObserver>,
+    op: &'static str,
+    call: &'static str,
+    sync: impl FnOnce() -> io::Result<()>,
+) -> io::Result<()> {
+    let start = Instant::now();
+    let result = sync();
+    if let Some(o) = observer {
+        (o.0)(op, call, start.elapsed());
+    }
+    result
 }
 
 /// `currentTerm` and `votedFor`.
@@ -90,6 +126,7 @@ impl HardState {
 #[derive(Debug)]
 pub struct MetaFile {
     dir: PathBuf,
+    observer: Option<SyncObserver>,
 }
 
 impl MetaFile {
@@ -104,9 +141,14 @@ impl MetaFile {
         Ok((
             Self {
                 dir: dir.to_path_buf(),
+                observer: None,
             },
             state,
         ))
+    }
+
+    pub fn set_sync_observer(&mut self, observer: SyncObserver) {
+        self.observer = Some(observer);
     }
 
     pub fn save(&self, state: HardState) -> io::Result<()> {
@@ -114,10 +156,12 @@ impl MetaFile {
         {
             let mut f = File::create(&tmp)?;
             f.write_all(&state.encode())?;
-            f.sync_all()?;
+            timed(&self.observer, "meta", "sync_all", || f.sync_all())?;
         }
         fs::rename(&tmp, self.dir.join(META_FILE))?;
-        sync_dir(&self.dir)
+        timed(&self.observer, "meta", "dir_sync_all", || {
+            sync_dir(&self.dir)
+        })
     }
 }
 
@@ -131,11 +175,14 @@ pub struct LogFile {
     /// Byte offset of the start of each record; `offsets[i - 1]` is entry `i`.
     offsets: Vec<u64>,
     end: u64,
+    observer: Option<SyncObserver>,
 }
 
 impl LogFile {
     /// Opens (or creates) the log and returns every intact entry as
     /// `(term, command)`. A torn record at the tail is truncated away.
+    /// The syncs made here run before any observer is attached, so they
+    /// are not timed.
     pub fn open(dir: &Path) -> io::Result<(Self, StoredEntries)> {
         fs::create_dir_all(dir)?;
         let path = dir.join(LOG_FILE);
@@ -174,9 +221,14 @@ impl LogFile {
                 file,
                 offsets,
                 end: pos as u64,
+                observer: None,
             },
             entries,
         ))
+    }
+
+    pub fn set_sync_observer(&mut self, observer: SyncObserver) {
+        self.observer = Some(observer);
     }
 
     /// Appends entries and fsyncs once for the whole batch.
@@ -199,7 +251,8 @@ impl LogFile {
         }
         self.file.seek(SeekFrom::Start(self.end))?;
         self.file.write_all(&buf)?;
-        self.file.sync_data()?;
+        let file = &self.file;
+        timed(&self.observer, "append", "sync_data", || file.sync_data())?;
         self.end += buf.len() as u64;
         self.offsets.extend(new_offsets);
         Ok(())
@@ -213,7 +266,8 @@ impl LogFile {
         }
         let new_end = self.offsets[keep];
         self.file.set_len(new_end)?;
-        self.file.sync_all()?;
+        let file = &self.file;
+        timed(&self.observer, "truncate", "sync_all", || file.sync_all())?;
         self.offsets.truncate(keep);
         self.end = new_end;
         Ok(())
@@ -279,6 +333,41 @@ pub mod test_util {
 mod tests {
     use super::test_util::TempDir;
     use super::*;
+
+    #[test]
+    fn observer_sees_each_sync_call_once() {
+        use std::sync::Mutex;
+        let dir = TempDir::new("observer");
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let observer = {
+            let seen = seen.clone();
+            SyncObserver::new(move |op, call, _| seen.lock().unwrap().push((op, call)))
+        };
+        let (mut meta, _) = MetaFile::open(dir.path()).unwrap();
+        let (mut log, _) = LogFile::open(dir.path()).unwrap();
+        meta.set_sync_observer(observer.clone());
+        log.set_sync_observer(observer);
+
+        meta.save(HardState {
+            term: 1,
+            voted_for: Some(2),
+        })
+        .unwrap();
+        log.append(&[(1, b"a".as_slice()), (1, b"b".as_slice())])
+            .unwrap();
+        log.truncate_from(2).unwrap();
+        log.truncate_from(5).unwrap(); // nothing to remove: no sync
+
+        assert_eq!(
+            *seen.lock().unwrap(),
+            vec![
+                ("meta", "sync_all"),
+                ("meta", "dir_sync_all"),
+                ("append", "sync_data"), // one per batch, not per entry
+                ("truncate", "sync_all"),
+            ]
+        );
+    }
 
     #[test]
     fn meta_round_trips_across_reopen() {

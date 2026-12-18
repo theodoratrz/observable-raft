@@ -39,6 +39,7 @@ LOG_PATTERNS = {
     "shutdown_signal": re.compile(r"Shutdown signal received"),
     "restored_state": re.compile(r"Restored persistent Raft state"),
     "starting": re.compile(r"Starting single Raft node"),
+    "slow_fsync": re.compile(r'Slow fsync.*?op="?(\w+)"?.*?call="?(\w+)"?.*?seconds=([0-9.eE+-]+)'),
 }
 
 
@@ -130,6 +131,8 @@ def parse_logs(paths: list[str]) -> list[dict]:
                         e = {"t": t, "pod": pod, "container": container, "kind": kind}
                         if kind in ("became_leader", "candidate"):
                             e["node_id"], e["term"] = int(m.group(1)), int(m.group(2))
+                        elif kind == "slow_fsync":
+                            e["op"], e["call"], e["seconds"] = m.group(1), m.group(2), float(m.group(3))
                         events.append(e)
     events.sort(key=lambda e: e["t"])
     return events
@@ -289,7 +292,32 @@ def analyze(run_dir: str) -> dict:
             "burn_context": burn,
         },
         "server": {k: prom.get(k) for k in ("server_p99_ms", "elections", "max_term", "fsyncs_over_250ms")},
+        "fsync": fsync_summary(logs, prom, load_start, load_end),
     }
+
+
+def fsync_summary(logs: list[dict], prom: dict, start: float, end: float) -> dict:
+    """fsync calls (the sync alone) per pod during the load: exact durations
+    of those over 250ms from the "Slow fsync" log lines, and the histogram's
+    call count, count over 250ms and bound on the max from Prometheus."""
+    slow = [e for e in logs if e["kind"] == "slow_fsync" and start <= e["t"] <= end + 5]
+    pods = sorted({pod_of(i) for i in (prom.get("fsync") or {})} | {e["pod"] for e in slow})
+    per_pod = {}
+    for pod in pods:
+        mine = [e for e in slow if e["pod"] == pod]
+        hist = next((v for i, v in (prom.get("fsync") or {}).items() if pod_of(i) == pod), {})
+        per_pod[pod] = {
+            "calls": hist.get("calls"),
+            "over_250ms_prometheus": hist.get("over_250ms"),
+            "over_250ms_logged": len(mine),
+            "max_s_logged": r3(max((e["seconds"] for e in mine), default=None)),
+            "max_at_most_s_prometheus": hist.get("max_at_most_s"),
+            "slow_calls": [{"seconds": r3(e["seconds"]), "op": e["op"], "call": e["call"], "at": r3(e["t"])} for e in mine],
+        }
+    worst = max((e["seconds"] for e in slow), default=None)
+    return {"per_pod": per_pod, "max_s_any_pod": r3(worst),
+            "note": "max_s_logged is exact but only covers calls over 250ms; below that the "
+                    "histogram bound max_at_most_s_prometheus is the only figure."}
 
 
 def brief(a: dict) -> str:
@@ -304,6 +332,7 @@ def brief(a: dict) -> str:
         + f"by reason {c['failed_after_inject_by_reason']}); impact {c['impact_seconds']}s; "
         + "SLO held in window: " + ", ".join(f"{k}={v['held_in_window']}" for k, v in a["slo"].items()) + "; "
         + (f"alerts fired: {', '.join(fired)}" if fired else "no alert fired")
+        + (f"; slowest fsync {a['fsync']['max_s_any_pod']}s" if a.get("fsync", {}).get("max_s_any_pod") else "; no fsync over 250ms")
     )
 
 
