@@ -1,0 +1,35 @@
+[2026-12-20T02:52:45Z] suite hypothesis: 3 runs of [ kill-follower ], rest 300s, extra args: 
+[2026-12-20T02:52:45Z] git HEAD fba3e0d1e4da878cb47c4749fb084f1251694e4a, image revision in cluster 71ec4068ac7d1908a3aa25c4d8ce935dbfe9fa99
+[2026-12-20T02:52:45Z] icloud: 0 evicted files
+[2026-12-20T02:52:47Z] run kill-follower hypothesis-r1
+steady: leader raft-cluster-0 term 813, 3/3 targets up, no leaderless second in 2m
+[02:52:48] load: 50/s for 150s (job chaos-20261220t025247z); fault at +60s
+[02:53:50] leader before: raft-cluster-0 (term 813); target: raft-cluster-1
+[02:53:50] killed raft-cluster-1 container 7d915e1fd071
+[02:55:24] load finished; waiting 30s for alert evaluation and delivery
+kill-follower on raft-cluster-1 (leader before: raft-cluster-0 term 813): no election; leaderless 0s (Prometheus); client failed 0/7500 (0 after inject, by reason {}); impact Nones; SLO held in window: leader_availability=True, write_availability=True, write_latency=True; no alert fired; no fsync over 250ms
+results/chaos/20261220T025247Z-kill-follower-hypothesis-r1
+[2026-12-20T02:55:55Z] ok kill-follower hypothesis-r1 -> results/chaos/20261220T025247Z-kill-follower-hypothesis-r1 (evicted files after run: 0)
+[2026-12-20T02:55:55Z] rest 300s
+[2026-12-20T03:00:55Z] icloud: 0 evicted files
+[2026-12-20T03:00:57Z] run kill-follower hypothesis-r2
+steady: leader raft-cluster-0 term 813, 3/3 targets up, no leaderless second in 2m
+[03:00:58] load: 50/s for 150s (job chaos-20261220t030057z); fault at +60s
+[03:02:00] leader before: raft-cluster-0 (term 813); target: raft-cluster-1
+[03:02:00] killed raft-cluster-1 container b9fde3c66290
+[03:03:34] load finished; waiting 30s for alert evaluation and delivery
+kill-follower on raft-cluster-1 (leader before: raft-cluster-0 term 813): first election after inject: raft-cluster-0 term 815 after 11.936s (24 won during load); leaderless 7.0s (Prometheus); client failed 5/7500 (5 after inject, by reason {'leadership_lost': 5}); impact 50.826s; SLO held in window: leader_availability=False, write_availability=True, write_latency=True; no alert fired; no fsync over 250ms
+results/chaos/20261220T030057Z-kill-follower-hypothesis-r2
+[2026-12-20T03:04:05Z] ok kill-follower hypothesis-r2 -> results/chaos/20261220T030057Z-kill-follower-hypothesis-r2 (evicted files after run: 0)
+[2026-12-20T03:04:05Z] rest 300s
+[2026-12-20T03:09:05Z] icloud: 0 evicted files
+[2026-12-20T03:09:07Z] run kill-follower hypothesis-r3
+steady: leader raft-cluster-0 term 872, 3/3 targets up, no leaderless second in 2m
+[03:09:08] load: 50/s for 150s (job chaos-20261220t030907z); fault at +60s
+[03:10:11] leader before: raft-cluster-0 (term 872); target: raft-cluster-1
+[03:10:11] killed raft-cluster-1 container c2b8733cad5a
+[03:11:43] load finished; waiting 30s for alert evaluation and delivery
+kill-follower on raft-cluster-1 (leader before: raft-cluster-0 term 872): first election after inject: raft-cluster-0 term 874 after 23.32s (22 won during load); leaderless 12.0s (Prometheus); client failed 13/7500 (13 after inject, by reason {'leadership_lost': 13}); impact 33.854s; SLO held in window: leader_availability=False, write_availability=False, write_latency=True; alerts fired: RaftLeaderAvailabilitySlowBurn; no fsync over 250ms
+results/chaos/20261220T030907Z-kill-follower-hypothesis-r3
+[2026-12-20T03:12:14Z] ok kill-follower hypothesis-r3 -> results/chaos/20261220T030907Z-kill-follower-hypothesis-r3 (evicted files after run: 0)
+[2026-12-20T03:12:14Z] suite hypothesis done: 0 failed run(s)

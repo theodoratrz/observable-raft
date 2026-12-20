@@ -1,0 +1,309 @@
+{
+  "run": "20261220T062013Z-kill-follower-fixB-r3",
+  "scenario": "kill-follower",
+  "settings": {
+    "rate": 50,
+    "pre_s": 60,
+    "hold_s": 30,
+    "post_s": 60,
+    "delay_ms": 200,
+    "grace_s": 30
+  },
+  "target": "raft-cluster-0",
+  "leader_before": {
+    "pod": "raft-cluster-2",
+    "term": 1358
+  },
+  "times": {
+    "load_start": 1797747615.626,
+    "inject": 1797747676.614,
+    "inject_done": 1797747676.694,
+    "heal": null,
+    "load_end": 1797747765.626
+  },
+  "leadership": {
+    "new_leader": {
+      "node_id": 3,
+      "pod": "raft-cluster-2",
+      "term": 1360,
+      "at": 1797747702.459,
+      "seconds_after_inject": 25.845
+    },
+    "elections_won_during_load": [
+      {
+        "pod": "raft-cluster-2",
+        "term": 1360,
+        "seconds_after_inject": 25.845
+      },
+      {
+        "pod": "raft-cluster-2",
+        "term": 1362,
+        "seconds_after_inject": 26.343
+      },
+      {
+        "pod": "raft-cluster-2",
+        "term": 1364,
+        "seconds_after_inject": 26.85
+      },
+      {
+        "pod": "raft-cluster-2",
+        "term": 1366,
+        "seconds_after_inject": 27.351
+      },
+      {
+        "pod": "raft-cluster-2",
+        "term": 1368,
+        "seconds_after_inject": 27.951
+      },
+      {
+        "pod": "raft-cluster-2",
+        "term": 1371,
+        "seconds_after_inject": 28.549
+      },
+      {
+        "pod": "raft-cluster-2",
+        "term": 1373,
+        "seconds_after_inject": 29.047
+      },
+      {
+        "pod": "raft-cluster-2",
+        "term": 1375,
+        "seconds_after_inject": 29.545
+      },
+      {
+        "pod": "raft-cluster-2",
+        "term": 1377,
+        "seconds_after_inject": 30.16
+      },
+      {
+        "pod": "raft-cluster-2",
+        "term": 1379,
+        "seconds_after_inject": 30.751
+      },
+      {
+        "pod": "raft-cluster-2",
+        "term": 1381,
+        "seconds_after_inject": 31.249
+      },
+      {
+        "pod": "raft-cluster-2",
+        "term": 1383,
+        "seconds_after_inject": 31.95
+      },
+      {
+        "pod": "raft-cluster-2",
+        "term": 1385,
+        "seconds_after_inject": 32.449
+      },
+      {
+        "pod": "raft-cluster-2",
+        "term": 1387,
+        "seconds_after_inject": 33.05
+      },
+      {
+        "pod": "raft-cluster-2",
+        "term": 1389,
+        "seconds_after_inject": 33.651
+      },
+      {
+        "pod": "raft-cluster-2",
+        "term": 1391,
+        "seconds_after_inject": 34.151
+      },
+      {
+        "pod": "raft-cluster-2",
+        "term": 1393,
+        "seconds_after_inject": 34.649
+      },
+      {
+        "pod": "raft-cluster-2",
+        "term": 1395,
+        "seconds_after_inject": 35.25
+      },
+      {
+        "pod": "raft-cluster-2",
+        "term": 1397,
+        "seconds_after_inject": 35.75
+      },
+      {
+        "pod": "raft-cluster-2",
+        "term": 1399,
+        "seconds_after_inject": 36.346
+      },
+      {
+        "pod": "raft-cluster-2",
+        "term": 1401,
+        "seconds_after_inject": 36.75
+      },
+      {
+        "pod": "raft-cluster-2",
+        "term": 1403,
+        "seconds_after_inject": 37.349
+      },
+      {
+        "pod": "raft-cluster-2",
+        "term": 1405,
+        "seconds_after_inject": 37.95
+      },
+      {
+        "pod": "raft-cluster-1",
+        "term": 1407,
+        "seconds_after_inject": 38.494
+      },
+      {
+        "pod": "raft-cluster-1",
+        "term": 1410,
+        "seconds_after_inject": 39.101
+      },
+      {
+        "pod": "raft-cluster-1",
+        "term": 1412,
+        "seconds_after_inject": 39.699
+      },
+      {
+        "pod": "raft-cluster-1",
+        "term": 1414,
+        "seconds_after_inject": 40.203
+      }
+    ],
+    "candidacies_after_inject": 123,
+    "leaderless_seconds_prometheus": 15.0,
+    "note": "Prometheus samples the leader SLI every 1s, so leaderless periods are 1s-quantised; new_leader.seconds_after_inject comes from the pod log timestamp."
+  },
+  "target_process": {
+    "shutdown_signal_logged": false,
+    "restarted": true,
+    "restored_persistent_state": true,
+    "seconds_to_restart": 25.22
+  },
+  "client": {
+    "sent": 7500,
+    "ok": 7496,
+    "failed": 4,
+    "failure_reasons": {
+      "leadership_lost": 4
+    },
+    "failed_before_inject": 0,
+    "failed_after_inject": 4,
+    "failed_after_inject_by_reason": {
+      "leadership_lost": 4
+    },
+    "slow_ok_after_inject_over_100ms": 216,
+    "first_failure_sched_after_inject": 28.052,
+    "impact_seconds": 39.144,
+    "impact_definition": "from injection to the completion of the last request that failed or took > 100ms",
+    "latency_ms": {
+      "p50": 5.955,
+      "p90": 9.86,
+      "p99": 249.749,
+      "p99.9": 423.402,
+      "max": 492.151
+    },
+    "error_ratio": 0.000533
+  },
+  "slo": {
+    "leader_availability": {
+      "objective": 0.999,
+      "window_value": 0.9,
+      "leaderless_seconds": 15.0,
+      "budget_30d_used_pct": 0.579,
+      "held_in_window": false
+    },
+    "write_availability": {
+      "objective": 0.999,
+      "window_value_server": 0.999464,
+      "window_value_client": 0.999,
+      "server_failed": 4.027,
+      "budget_30d_used_pct_at_run_rate": 0.003,
+      "held_in_window": true
+    },
+    "write_latency": {
+      "objective": 0.99,
+      "window_value": 1.0,
+      "server_slow": 0.0,
+      "budget_30d_used_pct_at_run_rate": 0.0,
+      "held_in_window": true
+    }
+  },
+  "alerts": {
+    "fired_prometheus": {
+      "RaftLeaderAvailabilitySlowBurn": {
+        "first_firing": 1797747615.626,
+        "seconds_after_inject": -60.988
+      }
+    },
+    "delivered_to_sink": {},
+    "leaderless_seconds_needed_to_page": {
+      "1h": 51.84,
+      "5m": 4.32
+    },
+    "burn_context": {
+      "1797747676.614": {
+        "leader_availability:error_ratio_5m": 0.0,
+        "leader_availability:error_ratio_1h": 0.0033333333333332993,
+        "leader_availability:error_ratio_6h": 0.016948367677703136,
+        "write_availability:error_ratio_5m": 0.0,
+        "write_availability:error_ratio_1h": 0.0002806781183338947,
+        "write_availability:error_ratio_6h": 0.034216984810593654,
+        "write_latency:error_ratio_5m": 0.0,
+        "write_latency:error_ratio_1h": 0.0,
+        "write_latency:error_ratio_6h": 0.05146906999313983
+      },
+      "1797747801.189": {
+        "leader_availability:error_ratio_5m": 0.050000000000000044,
+        "leader_availability:error_ratio_1h": 0.007499999999999951,
+        "leader_availability:error_ratio_6h": 0.01764297291039596,
+        "write_availability:error_ratio_5m": 0.0005337302827403098,
+        "write_availability:error_ratio_1h": 0.00040000786131942916,
+        "write_availability:error_ratio_6h": 0.033480675592284896,
+        "write_latency:error_ratio_5m": 0.0,
+        "write_latency:error_ratio_1h": 0.0,
+        "write_latency:error_ratio_6h": 0.05028613396564985
+      }
+    }
+  },
+  "server": {
+    "server_p99_ms": 7.331,
+    "elections": {
+      "raft-cluster-1.raft:9090": 4.027,
+      "raft-cluster-0.raft:9090": 0.0,
+      "raft-cluster-2.raft:9090": 23.154
+    },
+    "max_term": 1414.0,
+    "fsyncs_over_250ms": {
+      "raft-cluster-1.raft:9090": 0.0,
+      "raft-cluster-0.raft:9090": 0.0,
+      "raft-cluster-2.raft:9090": 0.0
+    }
+  },
+  "fsync": {
+    "per_pod": {
+      "raft-cluster-0": {
+        "calls": 5483.483,
+        "over_250ms_prometheus": 0.0,
+        "over_250ms_logged": 0,
+        "max_s_logged": null,
+        "max_at_most_s_prometheus": 0.025,
+        "slow_calls": []
+      },
+      "raft-cluster-1": {
+        "calls": 7569.463,
+        "over_250ms_prometheus": 0.0,
+        "over_250ms_logged": 0,
+        "max_s_logged": null,
+        "max_at_most_s_prometheus": 0.01,
+        "slow_calls": []
+      },
+      "raft-cluster-2": {
+        "calls": 7611.694,
+        "over_250ms_prometheus": 0.0,
+        "over_250ms_logged": 0,
+        "max_s_logged": null,
+        "max_at_most_s_prometheus": 0.05,
+        "slow_calls": []
+      }
+    },
+    "max_s_any_pod": null,
+    "note": "max_s_logged is exact but only covers calls over 250ms; below that the histogram bound max_at_most_s_prometheus is the only figure."
+  }
+}

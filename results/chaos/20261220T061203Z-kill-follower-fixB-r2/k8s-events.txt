@@ -1,0 +1,17 @@
+LAST SEEN   TYPE      REASON             OBJECT                             MESSAGE
+11m         Normal    Scheduled          pod/chaos-20261220t060352z-56wx6   Successfully assigned raft-system/chaos-20261220t060352z-56wx6 to k3d-raft-server-0
+3m6s        Normal    Scheduled          pod/chaos-20261220t061203z-ppfmb   Successfully assigned raft-system/chaos-20261220t061203z-ppfmb to k3d-raft-server-0
+11m         Normal    Pulled             pod/chaos-20261220t060352z-56wx6   Container image "raft-loadgen:latest" already present on machine and can be accessed by the pod
+11m         Normal    Created            pod/chaos-20261220t060352z-56wx6   Container created
+11m         Normal    Started            pod/chaos-20261220t060352z-56wx6   Container started
+11m         Normal    SuccessfulCreate   job/chaos-20261220t060352z         Created pod: chaos-20261220t060352z-56wx6
+8m42s       Normal    Completed          job/chaos-20261220t060352z         Job completed
+3m6s        Normal    Created            pod/chaos-20261220t061203z-ppfmb   Container created
+3m6s        Normal    Pulled             pod/chaos-20261220t061203z-ppfmb   Container image "raft-loadgen:latest" already present on machine and can be accessed by the pod
+3m6s        Normal    Started            pod/chaos-20261220t061203z-ppfmb   Container started
+3m6s        Normal    SuccessfulCreate   job/chaos-20261220t061203z         Created pod: chaos-20261220t061203z-ppfmb
+115s        Warning   BackOff            pod/raft-cluster-0                 Back-off restarting failed container raft in pod raft-cluster-0_raft-system(9290fde6-3311-4dfc-8c3a-c1787f16c7c4)
+114s        Normal    Pulled             pod/raft-cluster-0                 Container image "raft:latest" already present on machine and can be accessed by the pod
+114s        Normal    Created            pod/raft-cluster-0                 Container created
+114s        Normal    Started            pod/raft-cluster-0                 Container started
+33s         Normal    Completed          job/chaos-20261220t061203z         Job completed

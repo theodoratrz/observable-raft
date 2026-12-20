@@ -1,0 +1,10 @@
+LAST SEEN   TYPE     REASON             OBJECT                             MESSAGE
+3m5s        Normal   Scheduled          pod/chaos-20261220t025247z-8kf4d   Successfully assigned raft-system/chaos-20261220t025247z-8kf4d to k3d-raft-server-0
+3m5s        Normal   Pulled             pod/chaos-20261220t025247z-8kf4d   Container image "raft-loadgen:latest" already present on machine and can be accessed by the pod
+3m5s        Normal   Created            pod/chaos-20261220t025247z-8kf4d   Container created
+3m5s        Normal   Started            pod/chaos-20261220t025247z-8kf4d   Container started
+3m5s        Normal   SuccessfulCreate   job/chaos-20261220t025247z         Created pod: chaos-20261220t025247z-8kf4d
+2m3s        Normal   Pulled             pod/raft-cluster-1                 Container image "raft:latest" already present on machine and can be accessed by the pod
+2m3s        Normal   Created            pod/raft-cluster-1                 Container created
+2m3s        Normal   Started            pod/raft-cluster-1                 Container started
+32s         Normal   Completed          job/chaos-20261220t025247z         Job completed

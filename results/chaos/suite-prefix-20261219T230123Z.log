@@ -1,0 +1,254 @@
+[2026-12-19T23:01:23Z] suite prefix: 3 runs of [ kill-follower kill-leader partition-follower partition-leader slow-follower slow-leader quorum-loss ], rest 300s, extra args: 
+[2026-12-19T23:01:23Z] git HEAD 7c1fff9ed665f8e70ac46a8516d6a0621d2725b8, image revision in cluster 97799048dac90dabf7bf7a51a905c04e10cf9cdb
+[2026-12-19T23:01:23Z] icloud: 0 evicted files
+[2026-12-19T23:01:25Z] run kill-follower prefix-r1
+steady: leader raft-cluster-0 term 469, 3/3 targets up, no leaderless second in 2m
+[23:01:26] load: 50/s for 150s (job chaos-20261219t230125z); fault at +60s
+[23:02:27] leader before: raft-cluster-0 (term 469); target: raft-cluster-1
+[23:02:28] killed raft-cluster-1 container c36c2cf3cb57
+[23:04:00] load finished; waiting 30s for alert evaluation and delivery
+kill-follower on raft-cluster-1 (leader before: raft-cluster-0 term 469): no election; leaderless 0s (Prometheus); client failed 0/7500 (0 after inject, by reason {}); impact 88.574s; SLO held in window: leader_availability=True, write_availability=True, write_latency=True; no alert fired; no fsync over 250ms
+results/chaos/20261219T230125Z-kill-follower-prefix-r1
+[2026-12-19T23:04:31Z] ok kill-follower prefix-r1 -> results/chaos/20261219T230125Z-kill-follower-prefix-r1 (evicted files after run: 0)
+[2026-12-19T23:04:31Z] rest 300s
+[2026-12-19T23:09:32Z] icloud: 0 evicted files
+[2026-12-19T23:09:34Z] run kill-follower prefix-r2
+steady: leader raft-cluster-0 term 469, 3/3 targets up, no leaderless second in 2m
+[23:09:34] load: 50/s for 150s (job chaos-20261219t230934z); fault at +60s
+[23:10:36] leader before: raft-cluster-0 (term 469); target: raft-cluster-1
+[23:10:36] killed raft-cluster-1 container 824d405dbe36
+[23:12:10] load finished; waiting 30s for alert evaluation and delivery
+kill-follower on raft-cluster-1 (leader before: raft-cluster-0 term 469): first election after inject: raft-cluster-0 term 471 after 13.592s (24 won during load); leaderless 12.0s (Prometheus); client failed 5/7500 (5 after inject, by reason {'leadership_lost': 5}); impact 22.557s; SLO held in window: leader_availability=False, write_availability=True, write_latency=True; no alert fired; no fsync over 250ms
+results/chaos/20261219T230934Z-kill-follower-prefix-r2
+[2026-12-19T23:12:41Z] ok kill-follower prefix-r2 -> results/chaos/20261219T230934Z-kill-follower-prefix-r2 (evicted files after run: 0)
+[2026-12-19T23:12:41Z] rest 300s
+[2026-12-19T23:17:41Z] icloud: 0 evicted files
+[2026-12-19T23:17:43Z] run kill-follower prefix-r3
+steady: leader raft-cluster-0 term 517, 3/3 targets up, no leaderless second in 2m
+[23:17:44] load: 50/s for 150s (job chaos-20261219t231743z); fault at +60s
+[23:18:46] leader before: raft-cluster-0 (term 517); target: raft-cluster-1
+[23:18:46] killed raft-cluster-1 container 67ce941d2d8f
+[23:20:18] load finished; waiting 30s for alert evaluation and delivery
+kill-follower on raft-cluster-1 (leader before: raft-cluster-0 term 517): first election after inject: raft-cluster-0 term 519 after 23.144s (25 won during load); leaderless 4.0s (Prometheus); client failed 5/7500 (5 after inject, by reason {'leadership_lost': 5}); impact 35.279s; SLO held in window: leader_availability=False, write_availability=True, write_latency=True; no alert fired; no fsync over 250ms
+results/chaos/20261219T231743Z-kill-follower-prefix-r3
+[2026-12-19T23:20:49Z] ok kill-follower prefix-r3 -> results/chaos/20261219T231743Z-kill-follower-prefix-r3 (evicted files after run: 0)
+[2026-12-19T23:20:49Z] rest 300s
+[2026-12-19T23:25:49Z] icloud: 0 evicted files
+[2026-12-19T23:25:51Z] run kill-leader prefix-r1
+steady: leader raft-cluster-0 term 567, 3/3 targets up, no leaderless second in 2m
+[23:25:52] load: 50/s for 150s (job chaos-20261219t232551z); fault at +60s
+[23:26:53] leader before: raft-cluster-0 (term 567); target: raft-cluster-0
+[23:26:53] killed raft-cluster-0 container a0c4f2a704df
+[23:28:27] load finished; waiting 30s for alert evaluation and delivery
+kill-leader on raft-cluster-0 (leader before: raft-cluster-0 term 567): first election after inject: raft-cluster-2 term 568 after 0.617s (1 won during load); leaderless 0s (Prometheus); client failed 0/7500 (0 after inject, by reason {}); impact 0.657s; SLO held in window: leader_availability=True, write_availability=True, write_latency=True; no alert fired; no fsync over 250ms
+results/chaos/20261219T232551Z-kill-leader-prefix-r1
+[2026-12-19T23:28:58Z] ok kill-leader prefix-r1 -> results/chaos/20261219T232551Z-kill-leader-prefix-r1 (evicted files after run: 0)
+[2026-12-19T23:28:58Z] rest 300s
+[2026-12-19T23:33:58Z] icloud: 0 evicted files
+[2026-12-19T23:34:00Z] run kill-leader prefix-r2
+steady: leader raft-cluster-2 term 568, 3/3 targets up, no leaderless second in 2m
+[23:34:01] load: 50/s for 150s (job chaos-20261219t233400z); fault at +60s
+[23:35:02] leader before: raft-cluster-2 (term 568); target: raft-cluster-2
+[23:35:02] killed raft-cluster-2 container 2fe55dc75254
+[23:36:36] load finished; waiting 30s for alert evaluation and delivery
+kill-leader on raft-cluster-2 (leader before: raft-cluster-2 term 568): first election after inject: raft-cluster-1 term 569 after 0.6s (1 won during load); leaderless 0s (Prometheus); client failed 0/7500 (0 after inject, by reason {}); impact 0.651s; SLO held in window: leader_availability=True, write_availability=True, write_latency=True; no alert fired; no fsync over 250ms
+results/chaos/20261219T233400Z-kill-leader-prefix-r2
+[2026-12-19T23:37:07Z] ok kill-leader prefix-r2 -> results/chaos/20261219T233400Z-kill-leader-prefix-r2 (evicted files after run: 0)
+[2026-12-19T23:37:07Z] rest 300s
+[2026-12-19T23:42:07Z] icloud: 0 evicted files
+[2026-12-19T23:42:09Z] run kill-leader prefix-r3
+steady: leader raft-cluster-1 term 569, 3/3 targets up, no leaderless second in 2m
+[23:42:10] load: 50/s for 150s (job chaos-20261219t234209z); fault at +60s
+[23:43:11] leader before: raft-cluster-1 (term 569); target: raft-cluster-1
+[23:43:11] killed raft-cluster-1 container 041a92279c7a
+[23:44:44] load finished; waiting 30s for alert evaluation and delivery
+kill-leader on raft-cluster-1 (leader before: raft-cluster-1 term 569): first election after inject: raft-cluster-0 term 570 after 0.613s (1 won during load); leaderless 0s (Prometheus); client failed 0/7500 (0 after inject, by reason {}); impact 0.656s; SLO held in window: leader_availability=True, write_availability=True, write_latency=True; no alert fired; no fsync over 250ms
+results/chaos/20261219T234209Z-kill-leader-prefix-r3
+[2026-12-19T23:45:15Z] ok kill-leader prefix-r3 -> results/chaos/20261219T234209Z-kill-leader-prefix-r3 (evicted files after run: 0)
+[2026-12-19T23:45:15Z] rest 300s
+[2026-12-19T23:50:15Z] icloud: 0 evicted files
+[2026-12-19T23:50:17Z] run partition-follower prefix-r1
+steady: leader raft-cluster-0 term 570, 3/3 targets up, no leaderless second in 2m
+[23:50:18] load: 50/s for 150s (job chaos-20261219t235017z); fault at +60s
+[23:51:21] leader before: raft-cluster-0 (term 570); target: raft-cluster-1
+[23:51:21] fault on raft-cluster-1: partitioned from 10.42.0.123
+10.42.0.125
+[23:51:51] healed raft-cluster-1
+[23:52:54] load finished; waiting 30s for alert evaluation and delivery
+partition-follower on raft-cluster-1 (leader before: raft-cluster-0 term 570): first election after inject: raft-cluster-1 term 573 after 37.057s (1 won during load); leaderless 36.0s (Prometheus); client failed 1729/7500 (1729 after inject, by reason {'leadership_lost': 32, 'client_deadline': 1697}); impact 37.115s; SLO held in window: leader_availability=False, write_availability=False, write_latency=True; alerts fired: RaftLeaderAvailabilityFastBurn; no fsync over 250ms
+results/chaos/20261219T235017Z-partition-follower-prefix-r1
+[2026-12-19T23:53:25Z] ok partition-follower prefix-r1 -> results/chaos/20261219T235017Z-partition-follower-prefix-r1 (evicted files after run: 0)
+[2026-12-19T23:53:25Z] rest 300s
+[2026-12-19T23:58:25Z] icloud: 0 evicted files
+[2026-12-19T23:58:27Z] run partition-follower prefix-r2
+steady: leader raft-cluster-1 term 573, 3/3 targets up, no leaderless second in 2m
+[23:58:28] load: 50/s for 150s (job chaos-20261219t235827z); fault at +60s
+[23:59:31] leader before: raft-cluster-1 (term 573); target: raft-cluster-0
+[23:59:31] fault on raft-cluster-0: partitioned from 10.42.0.124
+10.42.0.125
+[00:00:02] healed raft-cluster-0
+[00:01:04] load finished; waiting 30s for alert evaluation and delivery
+partition-follower on raft-cluster-0 (leader before: raft-cluster-1 term 573): first election after inject: raft-cluster-0 term 575 after 53.429s (1 won during load); leaderless 52.0s (Prometheus); client failed 2646/7500 (2646 after inject, by reason {'server_timeout': 2596, 'leadership_lost': 50}); impact 53.422s; SLO held in window: leader_availability=False, write_availability=False, write_latency=True; alerts fired: RaftLeaderAvailabilityFastBurn, RaftWriteAvailabilityFastBurn, RaftWriteAvailabilitySlowBurn; no fsync over 250ms
+results/chaos/20261219T235827Z-partition-follower-prefix-r2
+[2026-12-20T00:01:35Z] ok partition-follower prefix-r2 -> results/chaos/20261219T235827Z-partition-follower-prefix-r2 (evicted files after run: 0)
+[2026-12-20T00:01:35Z] rest 300s
+[2026-12-20T00:06:35Z] icloud: 0 evicted files
+[2026-12-20T00:06:37Z] run partition-follower prefix-r3
+steady: leader raft-cluster-0 term 575, 3/3 targets up, no leaderless second in 2m
+[00:06:38] load: 50/s for 150s (job chaos-20261220t000637z); fault at +60s
+[00:07:40] leader before: raft-cluster-0 (term 575); target: raft-cluster-1
+[00:07:40] fault on raft-cluster-1: partitioned from 10.42.0.123
+10.42.0.125
+[00:08:11] healed raft-cluster-1
+[00:09:12] load finished; waiting 30s for alert evaluation and delivery
+partition-follower on raft-cluster-1 (leader before: raft-cluster-0 term 575): first election after inject: raft-cluster-0 term 577 after 53.384s (1 won during load); leaderless 52.0s (Prometheus); client failed 2546/7500 (2546 after inject, by reason {'leadership_lost': 34, 'client_deadline': 2512}); impact 53.441s; SLO held in window: leader_availability=False, write_availability=False, write_latency=True; alerts fired: RaftLeaderAvailabilityFastBurn, RaftLeaderAvailabilitySlowBurn, RaftWriteAvailabilitySlowBurn; no fsync over 250ms
+results/chaos/20261220T000637Z-partition-follower-prefix-r3
+[2026-12-20T00:09:43Z] ok partition-follower prefix-r3 -> results/chaos/20261220T000637Z-partition-follower-prefix-r3 (evicted files after run: 0)
+[2026-12-20T00:09:43Z] rest 300s
+[2026-12-20T00:14:43Z] icloud: 0 evicted files
+[2026-12-20T00:14:45Z] run partition-leader prefix-r1
+steady: leader raft-cluster-0 term 577, 3/3 targets up, no leaderless second in 2m
+[00:14:46] load: 50/s for 150s (job chaos-20261220t001445z); fault at +60s
+[00:15:48] leader before: raft-cluster-0 (term 577); target: raft-cluster-0
+[00:15:48] fault on raft-cluster-0: partitioned from 10.42.0.124
+10.42.0.125
+[00:16:20] healed raft-cluster-0
+[00:17:22] load finished; waiting 30s for alert evaluation and delivery
+partition-leader on raft-cluster-0 (leader before: raft-cluster-0 term 577): first election after inject: raft-cluster-0 term 579 after 53.335s (1 won during load); leaderless 52.0s (Prometheus); client failed 2623/7500 (2623 after inject, by reason {'server_timeout': 2572, 'leadership_lost': 51}); impact 53.524s; SLO held in window: leader_availability=False, write_availability=False, write_latency=True; alerts fired: RaftLeaderAvailabilityFastBurn, RaftLeaderAvailabilitySlowBurn, RaftWriteAvailabilityFastBurn, RaftWriteAvailabilitySlowBurn; no fsync over 250ms
+results/chaos/20261220T001445Z-partition-leader-prefix-r1
+[2026-12-20T00:17:53Z] ok partition-leader prefix-r1 -> results/chaos/20261220T001445Z-partition-leader-prefix-r1 (evicted files after run: 0)
+[2026-12-20T00:17:53Z] rest 300s
+[2026-12-20T00:22:53Z] icloud: 0 evicted files
+[2026-12-20T00:22:55Z] run partition-leader prefix-r2
+steady: leader raft-cluster-0 term 579, 3/3 targets up, no leaderless second in 2m
+[00:22:56] load: 50/s for 150s (job chaos-20261220t002255z); fault at +60s
+[00:23:58] leader before: raft-cluster-0 (term 579); target: raft-cluster-0
+[00:23:58] fault on raft-cluster-0: partitioned from 10.42.0.124
+10.42.0.125
+[00:24:29] healed raft-cluster-0
+[00:25:33] load finished; waiting 30s for alert evaluation and delivery
+partition-leader on raft-cluster-0 (leader before: raft-cluster-0 term 579): first election after inject: raft-cluster-0 term 581 after 53.316s (1 won during load); leaderless 52.0s (Prometheus); client failed 2624/7500 (2624 after inject, by reason {'server_timeout': 2574, 'leadership_lost': 50}); impact 53.493s; SLO held in window: leader_availability=False, write_availability=False, write_latency=True; alerts fired: RaftLeaderAvailabilityFastBurn, RaftLeaderAvailabilitySlowBurn, RaftWriteAvailabilityFastBurn, RaftWriteAvailabilitySlowBurn; no fsync over 250ms
+results/chaos/20261220T002255Z-partition-leader-prefix-r2
+[2026-12-20T00:26:04Z] ok partition-leader prefix-r2 -> results/chaos/20261220T002255Z-partition-leader-prefix-r2 (evicted files after run: 0)
+[2026-12-20T00:26:04Z] rest 300s
+[2026-12-20T00:31:04Z] icloud: 0 evicted files
+[2026-12-20T00:31:06Z] run partition-leader prefix-r3
+steady: leader raft-cluster-0 term 581, 3/3 targets up, no leaderless second in 2m
+[00:31:07] load: 50/s for 150s (job chaos-20261220t003106z); fault at +60s
+[00:32:08] leader before: raft-cluster-0 (term 581); target: raft-cluster-0
+[00:32:08] fault on raft-cluster-0: partitioned from 10.42.0.124
+10.42.0.125
+[00:32:39] healed raft-cluster-0
+[00:33:42] load finished; waiting 30s for alert evaluation and delivery
+partition-leader on raft-cluster-0 (leader before: raft-cluster-0 term 581): first election after inject: raft-cluster-0 term 583 after 52.794s (1 won during load); leaderless 52.0s (Prometheus); client failed 2629/7500 (2629 after inject, by reason {'server_timeout': 2579, 'leadership_lost': 50}); impact 52.964s; SLO held in window: leader_availability=False, write_availability=False, write_latency=True; alerts fired: RaftLeaderAvailabilityFastBurn, RaftLeaderAvailabilitySlowBurn, RaftWriteAvailabilityFastBurn, RaftWriteAvailabilitySlowBurn; no fsync over 250ms
+results/chaos/20261220T003106Z-partition-leader-prefix-r3
+[2026-12-20T00:34:13Z] ok partition-leader prefix-r3 -> results/chaos/20261220T003106Z-partition-leader-prefix-r3 (evicted files after run: 0)
+[2026-12-20T00:34:13Z] rest 300s
+[2026-12-20T00:39:13Z] icloud: 0 evicted files
+[2026-12-20T00:39:15Z] run slow-follower prefix-r1
+steady: leader raft-cluster-0 term 583, 3/3 targets up, no leaderless second in 2m
+[00:39:16] load: 50/s for 150s (job chaos-20261220t003915z); fault at +60s
+[00:40:17] leader before: raft-cluster-0 (term 583); target: raft-cluster-1
+[00:40:18] fault on raft-cluster-1: +200ms egress
+[00:40:49] healed raft-cluster-1
+[00:41:50] load finished; waiting 30s for alert evaluation and delivery
+slow-follower on raft-cluster-1 (leader before: raft-cluster-0 term 583): no election; leaderless 0s (Prometheus); client failed 0/7500 (0 after inject, by reason {}); impact 30.414s; SLO held in window: leader_availability=True, write_availability=True, write_latency=False; alerts fired: RaftLeaderAvailabilitySlowBurn, RaftWriteAvailabilitySlowBurn; no fsync over 250ms
+results/chaos/20261220T003915Z-slow-follower-prefix-r1
+[2026-12-20T00:42:21Z] ok slow-follower prefix-r1 -> results/chaos/20261220T003915Z-slow-follower-prefix-r1 (evicted files after run: 0)
+[2026-12-20T00:42:21Z] rest 300s
+[2026-12-20T00:47:21Z] icloud: 0 evicted files
+[2026-12-20T00:47:23Z] run slow-follower prefix-r2
+steady: leader raft-cluster-0 term 583, 3/3 targets up, no leaderless second in 2m
+[00:47:24] load: 50/s for 150s (job chaos-20261220t004723z); fault at +60s
+[00:48:26] leader before: raft-cluster-0 (term 583); target: raft-cluster-1
+[00:48:26] fault on raft-cluster-1: +200ms egress
+[00:48:58] healed raft-cluster-1
+[00:49:59] load finished; waiting 30s for alert evaluation and delivery
+slow-follower on raft-cluster-1 (leader before: raft-cluster-0 term 583): no election; leaderless 0s (Prometheus); client failed 0/7500 (0 after inject, by reason {}); impact 31.323s; SLO held in window: leader_availability=True, write_availability=True, write_latency=False; alerts fired: RaftLeaderAvailabilitySlowBurn, RaftWriteAvailabilitySlowBurn; no fsync over 250ms
+results/chaos/20261220T004723Z-slow-follower-prefix-r2
+[2026-12-20T00:50:30Z] ok slow-follower prefix-r2 -> results/chaos/20261220T004723Z-slow-follower-prefix-r2 (evicted files after run: 0)
+[2026-12-20T00:50:30Z] rest 300s
+[2026-12-20T00:55:30Z] icloud: 0 evicted files
+[2026-12-20T00:55:32Z] run slow-follower prefix-r3
+steady: leader raft-cluster-0 term 583, 3/3 targets up, no leaderless second in 2m
+[00:55:33] load: 50/s for 150s (job chaos-20261220t005532z); fault at +60s
+[00:56:35] leader before: raft-cluster-0 (term 583); target: raft-cluster-1
+[00:56:35] fault on raft-cluster-1: +200ms egress
+[00:57:07] healed raft-cluster-1
+[00:58:09] load finished; waiting 30s for alert evaluation and delivery
+slow-follower on raft-cluster-1 (leader before: raft-cluster-0 term 583): no election; leaderless 0s (Prometheus); client failed 0/7500 (0 after inject, by reason {}); impact 31.133s; SLO held in window: leader_availability=True, write_availability=True, write_latency=False; alerts fired: RaftLeaderAvailabilitySlowBurn, RaftWriteAvailabilitySlowBurn; no fsync over 250ms
+results/chaos/20261220T005532Z-slow-follower-prefix-r3
+[2026-12-20T00:58:40Z] ok slow-follower prefix-r3 -> results/chaos/20261220T005532Z-slow-follower-prefix-r3 (evicted files after run: 0)
+[2026-12-20T00:58:40Z] rest 300s
+[2026-12-20T01:03:40Z] icloud: 0 evicted files
+[2026-12-20T01:03:42Z] run slow-leader prefix-r1
+steady: leader raft-cluster-0 term 583, 3/3 targets up, no leaderless second in 2m
+[01:03:43] load: 50/s for 150s (job chaos-20261220t010342z); fault at +60s
+[01:04:45] leader before: raft-cluster-0 (term 583); target: raft-cluster-0
+[01:04:45] fault on raft-cluster-0: +200ms egress
+[01:05:16] healed raft-cluster-0
+[01:06:19] load finished; waiting 30s for alert evaluation and delivery
+slow-leader on raft-cluster-0 (leader before: raft-cluster-0 term 583): first election after inject: raft-cluster-1 term 585 after 30.88s (1 won during load); leaderless 1.0s (Prometheus); client failed 33/7500 (33 after inject, by reason {'leadership_lost': 33}); impact 30.901s; SLO held in window: leader_availability=False, write_availability=False, write_latency=False; no alert fired; no fsync over 250ms
+results/chaos/20261220T010342Z-slow-leader-prefix-r1
+[2026-12-20T01:06:50Z] ok slow-leader prefix-r1 -> results/chaos/20261220T010342Z-slow-leader-prefix-r1 (evicted files after run: 0)
+[2026-12-20T01:06:50Z] rest 300s
+[2026-12-20T01:11:50Z] icloud: 0 evicted files
+[2026-12-20T01:11:52Z] run slow-leader prefix-r2
+steady: leader raft-cluster-1 term 585, 3/3 targets up, no leaderless second in 2m
+[01:11:53] load: 50/s for 150s (job chaos-20261220t011152z); fault at +60s
+[01:12:54] leader before: raft-cluster-1 (term 585); target: raft-cluster-1
+[01:12:54] fault on raft-cluster-1: +200ms egress
+[01:13:25] healed raft-cluster-1
+[01:14:27] load finished; waiting 30s for alert evaluation and delivery
+slow-leader on raft-cluster-1 (leader before: raft-cluster-1 term 585): first election after inject: raft-cluster-0 term 587 after 30.513s (1 won during load); leaderless 0s (Prometheus); client failed 31/7500 (31 after inject, by reason {'leadership_lost': 31}); impact 30.547s; SLO held in window: leader_availability=True, write_availability=False, write_latency=False; no alert fired; no fsync over 250ms
+results/chaos/20261220T011152Z-slow-leader-prefix-r2
+[2026-12-20T01:14:58Z] ok slow-leader prefix-r2 -> results/chaos/20261220T011152Z-slow-leader-prefix-r2 (evicted files after run: 0)
+[2026-12-20T01:14:58Z] rest 300s
+[2026-12-20T01:19:58Z] icloud: 0 evicted files
+[2026-12-20T01:20:00Z] run slow-leader prefix-r3
+steady: leader raft-cluster-0 term 587, 3/3 targets up, no leaderless second in 2m
+[01:20:01] load: 50/s for 150s (job chaos-20261220t012000z); fault at +60s
+[01:21:03] leader before: raft-cluster-0 (term 587); target: raft-cluster-0
+[01:21:04] fault on raft-cluster-0: +200ms egress
+[01:21:35] healed raft-cluster-0
+[01:22:36] load finished; waiting 30s for alert evaluation and delivery
+slow-leader on raft-cluster-0 (leader before: raft-cluster-0 term 587): first election after inject: raft-cluster-1 term 589 after 30.614s (1 won during load); leaderless 0s (Prometheus); client failed 33/7500 (33 after inject, by reason {'leadership_lost': 33}); impact 30.631s; SLO held in window: leader_availability=True, write_availability=False, write_latency=False; alerts fired: RaftWriteLatencyFastBurn, RaftWriteLatencySlowBurn; no fsync over 250ms
+results/chaos/20261220T012000Z-slow-leader-prefix-r3
+[2026-12-20T01:23:07Z] ok slow-leader prefix-r3 -> results/chaos/20261220T012000Z-slow-leader-prefix-r3 (evicted files after run: 0)
+[2026-12-20T01:23:07Z] rest 300s
+[2026-12-20T01:28:07Z] icloud: 0 evicted files
+[2026-12-20T01:28:09Z] run quorum-loss prefix-r1
+steady: leader raft-cluster-1 term 589, 3/3 targets up, no leaderless second in 2m
+[01:28:10] load: 50/s for 150s (job chaos-20261220t012809z); fault at +60s
+[01:29:11] leader before: raft-cluster-1 (term 589); target: raft-cluster-1,raft-cluster-2
+[01:29:11] scaled raft-cluster to 1
+[01:29:42] scaled raft-cluster back to 3
+[01:30:45] load finished; waiting 30s for alert evaluation and delivery
+quorum-loss on raft-cluster-1,raft-cluster-2 (leader before: raft-cluster-1 term 589): first election after inject: raft-cluster-1 term 624 after 34.66s (23 won during load); leaderless 49.0s (Prometheus); client failed 3012/7500 (3012 after inject, by reason {'leadership_lost': 28, 'rpc_deadline': 79, 'client_deadline': 2905}); impact 62.373s; SLO held in window: leader_availability=False, write_availability=False, write_latency=True; alerts fired: RaftLeaderAvailabilityFastBurn, RaftLeaderAvailabilitySlowBurn, RaftWriteLatencySlowBurn; no fsync over 250ms
+results/chaos/20261220T012809Z-quorum-loss-prefix-r1
+[2026-12-20T01:31:16Z] ok quorum-loss prefix-r1 -> results/chaos/20261220T012809Z-quorum-loss-prefix-r1 (evicted files after run: 0)
+[2026-12-20T01:31:16Z] rest 300s
+[2026-12-20T01:36:16Z] icloud: 0 evicted files
+[2026-12-20T01:36:18Z] run quorum-loss prefix-r2
+steady: leader raft-cluster-1 term 668, 3/3 targets up, no leaderless second in 2m
+[01:36:19] load: 50/s for 150s (job chaos-20261220t013618z); fault at +60s
+[01:37:21] leader before: raft-cluster-1 (term 668); target: raft-cluster-1,raft-cluster-2
+[01:37:21] scaled raft-cluster to 1
+[01:37:51] scaled raft-cluster back to 3
+[01:38:54] load finished; waiting 30s for alert evaluation and delivery
+quorum-loss on raft-cluster-1,raft-cluster-2 (leader before: raft-cluster-1 term 668): first election after inject: raft-cluster-1 term 670 after 32.036s (23 won during load); leaderless 47.0s (Prometheus); client failed 2271/7500 (2271 after inject, by reason {'client_deadline': 2204, 'leadership_lost': 67}); impact 53.451s; SLO held in window: leader_availability=False, write_availability=False, write_latency=True; alerts fired: RaftLeaderAvailabilityFastBurn, RaftLeaderAvailabilitySlowBurn, RaftWriteAvailabilitySlowBurn, RaftWriteLatencySlowBurn; no fsync over 250ms
+results/chaos/20261220T013618Z-quorum-loss-prefix-r2
+[2026-12-20T01:39:25Z] ok quorum-loss prefix-r2 -> results/chaos/20261220T013618Z-quorum-loss-prefix-r2 (evicted files after run: 0)
+[2026-12-20T01:39:25Z] rest 300s
+[2026-12-20T01:44:25Z] icloud: 0 evicted files
+[2026-12-20T01:44:27Z] run quorum-loss prefix-r3
+steady: leader raft-cluster-1 term 714, 3/3 targets up, no leaderless second in 2m
+[01:44:28] load: 50/s for 150s (job chaos-20261220t014427z); fault at +60s
+[01:45:29] leader before: raft-cluster-1 (term 714); target: raft-cluster-1,raft-cluster-2
+[01:45:29] scaled raft-cluster to 1
+[01:45:59] scaled raft-cluster back to 3
+[01:47:03] load finished; waiting 30s for alert evaluation and delivery
+quorum-loss on raft-cluster-1,raft-cluster-2 (leader before: raft-cluster-1 term 714): first election after inject: raft-cluster-1 term 768 after 33.055s (20 won during load); leaderless 52.0s (Prometheus); client failed 2334/7500 (2334 after inject, by reason {'client_deadline': 2334}); impact 49.513s; SLO held in window: leader_availability=False, write_availability=True, write_latency=True; alerts fired: RaftLeaderAvailabilityFastBurn, RaftLeaderAvailabilitySlowBurn, RaftWriteAvailabilitySlowBurn, RaftWriteLatencySlowBurn; no fsync over 250ms
+results/chaos/20261220T014427Z-quorum-loss-prefix-r3
+[2026-12-20T01:47:34Z] ok quorum-loss prefix-r3 -> results/chaos/20261220T014427Z-quorum-loss-prefix-r3 (evicted files after run: 0)
+[2026-12-20T01:47:34Z] suite prefix done: 0 failed run(s)

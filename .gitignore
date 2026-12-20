@@ -20,3 +20,13 @@ python_client/raft_pb2_grpc.py
 *.tfstate.backup
 .terraform.tfstate.lock.info
 __pycache__/
+
+# Chaos runs: raw files are committed as one xz archive per batch of sets
+# (results/chaos/raw-*.tar.xz); the per-run summaries are committed as files.
+results/chaos/*/logs/
+results/chaos/*/load.jsonl
+results/chaos/*/prom.json
+results/chaos/*/pf-*.log
+results/chaos/*/run-load.out
+# Smoke runs against the cluster before the measured sets: kept locally only.
+results/chaos/*-smoke/

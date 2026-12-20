@@ -1,0 +1,11 @@
+LAST SEEN   TYPE      REASON             OBJECT                             MESSAGE
+3m5s        Normal    Scheduled          pod/chaos-20261220t041523z-zsl4l   Successfully assigned raft-system/chaos-20261220t041523z-zsl4l to k3d-raft-server-0
+3m5s        Normal    Pulled             pod/chaos-20261220t041523z-zsl4l   Container image "raft-loadgen:latest" already present on machine and can be accessed by the pod
+3m5s        Normal    Created            pod/chaos-20261220t041523z-zsl4l   Container created
+3m5s        Normal    Started            pod/chaos-20261220t041523z-zsl4l   Container started
+3m5s        Normal    SuccessfulCreate   job/chaos-20261220t041523z         Created pod: chaos-20261220t041523z-zsl4l
+2m4s        Normal    Pulled             pod/raft-cluster-0                 Container image "raft:latest" already present on machine and can be accessed by the pod
+2m4s        Normal    Created            pod/raft-cluster-0                 Container created
+2m4s        Normal    Started            pod/raft-cluster-0                 Container started
+2m4s        Warning   Unhealthy          pod/raft-cluster-0                 Readiness probe failed: dial tcp 10.42.0.169:50051: connect: connection refused
+32s         Normal    Completed          job/chaos-20261220t041523z         Job completed

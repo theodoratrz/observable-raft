@@ -1,0 +1,18 @@
+LAST SEEN   TYPE      REASON             OBJECT                             MESSAGE
+11m         Normal    Scheduled          pod/chaos-20261220t041523z-zsl4l   Successfully assigned raft-system/chaos-20261220t041523z-zsl4l to k3d-raft-server-0
+3m5s        Normal    Scheduled          pod/chaos-20261220t042332z-w2mzd   Successfully assigned raft-system/chaos-20261220t042332z-w2mzd to k3d-raft-server-0
+11m         Normal    Pulled             pod/chaos-20261220t041523z-zsl4l   Container image "raft-loadgen:latest" already present on machine and can be accessed by the pod
+11m         Normal    Created            pod/chaos-20261220t041523z-zsl4l   Container created
+11m         Normal    Started            pod/chaos-20261220t041523z-zsl4l   Container started
+11m         Normal    SuccessfulCreate   job/chaos-20261220t041523z         Created pod: chaos-20261220t041523z-zsl4l
+10m         Warning   Unhealthy          pod/raft-cluster-0                 Readiness probe failed: dial tcp 10.42.0.169:50051: connect: connection refused
+8m41s       Normal    Completed          job/chaos-20261220t041523z         Job completed
+3m5s        Normal    Created            pod/chaos-20261220t042332z-w2mzd   Container created
+3m5s        Normal    Started            pod/chaos-20261220t042332z-w2mzd   Container started
+3m5s        Normal    SuccessfulCreate   job/chaos-20261220t042332z         Created pod: chaos-20261220t042332z-w2mzd
+3m5s        Normal    Pulled             pod/chaos-20261220t042332z-w2mzd   Container image "raft-loadgen:latest" already present on machine and can be accessed by the pod
+114s        Warning   BackOff            pod/raft-cluster-0                 Back-off restarting failed container raft in pod raft-cluster-0_raft-system(181d621e-691d-40b0-9d08-460a3833fdfb)
+113s        Normal    Pulled             pod/raft-cluster-0                 Container image "raft:latest" already present on machine and can be accessed by the pod
+113s        Normal    Created            pod/raft-cluster-0                 Container created
+113s        Normal    Started            pod/raft-cluster-0                 Container started
+32s         Normal    Completed          job/chaos-20261220t042332z         Job completed

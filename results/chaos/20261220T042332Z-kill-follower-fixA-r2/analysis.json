@@ -1,0 +1,299 @@
+{
+  "run": "20261220T042332Z-kill-follower-fixA-r2",
+  "scenario": "kill-follower",
+  "settings": {
+    "rate": 50,
+    "pre_s": 60,
+    "hold_s": 30,
+    "post_s": 60,
+    "delay_ms": 200,
+    "grace_s": 30
+  },
+  "target": "raft-cluster-0",
+  "leader_before": {
+    "pod": "raft-cluster-2",
+    "term": 1065
+  },
+  "times": {
+    "load_start": 1797740613.931,
+    "inject": 1797740674.713,
+    "inject_done": 1797740674.789,
+    "heal": null,
+    "load_end": 1797740763.931
+  },
+  "leadership": {
+    "new_leader": {
+      "node_id": 3,
+      "pod": "raft-cluster-2",
+      "term": 1067,
+      "at": 1797740686.364,
+      "seconds_after_inject": 11.65
+    },
+    "elections_won_during_load": [
+      {
+        "pod": "raft-cluster-2",
+        "term": 1067,
+        "seconds_after_inject": 11.65
+      },
+      {
+        "pod": "raft-cluster-2",
+        "term": 1069,
+        "seconds_after_inject": 12.253
+      },
+      {
+        "pod": "raft-cluster-2",
+        "term": 1071,
+        "seconds_after_inject": 12.754
+      },
+      {
+        "pod": "raft-cluster-2",
+        "term": 1073,
+        "seconds_after_inject": 13.352
+      },
+      {
+        "pod": "raft-cluster-2",
+        "term": 1075,
+        "seconds_after_inject": 13.851
+      },
+      {
+        "pod": "raft-cluster-2",
+        "term": 1077,
+        "seconds_after_inject": 14.552
+      },
+      {
+        "pod": "raft-cluster-2",
+        "term": 1079,
+        "seconds_after_inject": 15.156
+      },
+      {
+        "pod": "raft-cluster-2",
+        "term": 1081,
+        "seconds_after_inject": 15.653
+      },
+      {
+        "pod": "raft-cluster-2",
+        "term": 1083,
+        "seconds_after_inject": 16.155
+      },
+      {
+        "pod": "raft-cluster-2",
+        "term": 1085,
+        "seconds_after_inject": 16.651
+      },
+      {
+        "pod": "raft-cluster-2",
+        "term": 1087,
+        "seconds_after_inject": 17.251
+      },
+      {
+        "pod": "raft-cluster-2",
+        "term": 1089,
+        "seconds_after_inject": 17.851
+      },
+      {
+        "pod": "raft-cluster-2",
+        "term": 1091,
+        "seconds_after_inject": 18.349
+      },
+      {
+        "pod": "raft-cluster-2",
+        "term": 1093,
+        "seconds_after_inject": 18.851
+      },
+      {
+        "pod": "raft-cluster-2",
+        "term": 1095,
+        "seconds_after_inject": 19.352
+      },
+      {
+        "pod": "raft-cluster-2",
+        "term": 1097,
+        "seconds_after_inject": 19.954
+      },
+      {
+        "pod": "raft-cluster-2",
+        "term": 1099,
+        "seconds_after_inject": 20.553
+      },
+      {
+        "pod": "raft-cluster-2",
+        "term": 1101,
+        "seconds_after_inject": 21.053
+      },
+      {
+        "pod": "raft-cluster-2",
+        "term": 1103,
+        "seconds_after_inject": 21.553
+      },
+      {
+        "pod": "raft-cluster-2",
+        "term": 1105,
+        "seconds_after_inject": 22.051
+      },
+      {
+        "pod": "raft-cluster-2",
+        "term": 1107,
+        "seconds_after_inject": 22.552
+      },
+      {
+        "pod": "raft-cluster-2",
+        "term": 1109,
+        "seconds_after_inject": 23.052
+      },
+      {
+        "pod": "raft-cluster-2",
+        "term": 1111,
+        "seconds_after_inject": 23.552
+      },
+      {
+        "pod": "raft-cluster-2",
+        "term": 1113,
+        "seconds_after_inject": 24.052
+      },
+      {
+        "pod": "raft-cluster-2",
+        "term": 1115,
+        "seconds_after_inject": 24.655
+      },
+      {
+        "pod": "raft-cluster-2",
+        "term": 1117,
+        "seconds_after_inject": 25.257
+      }
+    ],
+    "candidacies_after_inject": 111,
+    "leaderless_seconds_prometheus": 10.0,
+    "note": "Prometheus samples the leader SLI every 1s, so leaderless periods are 1s-quantised; new_leader.seconds_after_inject comes from the pod log timestamp."
+  },
+  "target_process": {
+    "shutdown_signal_logged": false,
+    "restarted": true,
+    "restored_persistent_state": true,
+    "seconds_to_restart": 11.09
+  },
+  "client": {
+    "sent": 7500,
+    "ok": 7494,
+    "failed": 6,
+    "failure_reasons": {
+      "leadership_lost": 6
+    },
+    "failed_before_inject": 0,
+    "failed_after_inject": 6,
+    "failed_after_inject_by_reason": {
+      "leadership_lost": 6
+    },
+    "slow_ok_after_inject_over_100ms": 119,
+    "first_failure_sched_after_inject": 14.518,
+    "impact_seconds": 25.281,
+    "impact_definition": "from injection to the completion of the last request that failed or took > 100ms",
+    "latency_ms": {
+      "p50": 6.101,
+      "p90": 10.22,
+      "p99": 149.01,
+      "p99.9": 332.698,
+      "max": 376.96
+    },
+    "error_ratio": 0.0008
+  },
+  "slo": {
+    "leader_availability": {
+      "objective": 0.999,
+      "window_value": 0.9333333333333333,
+      "leaderless_seconds": 10.0,
+      "budget_30d_used_pct": 0.386,
+      "held_in_window": false
+    },
+    "write_availability": {
+      "objective": 0.999,
+      "window_value_server": 0.999197,
+      "window_value_client": 0.999,
+      "server_failed": 6.024,
+      "budget_30d_used_pct_at_run_rate": 0.005,
+      "held_in_window": true
+    },
+    "write_latency": {
+      "objective": 0.99,
+      "window_value": 0.9998656455730217,
+      "server_slow": 1.007,
+      "budget_30d_used_pct_at_run_rate": 0.0,
+      "held_in_window": true
+    }
+  },
+  "alerts": {
+    "fired_prometheus": {},
+    "delivered_to_sink": {},
+    "leaderless_seconds_needed_to_page": {
+      "1h": 51.84,
+      "5m": 4.32
+    },
+    "burn_context": {
+      "1797740674.713": {
+        "leader_availability:error_ratio_5m": 0.0,
+        "leader_availability:error_ratio_1h": 0.0,
+        "leader_availability:error_ratio_6h": 0.023847008705315753,
+        "write_availability:error_ratio_5m": 0.0,
+        "write_availability:error_ratio_1h": 0.0,
+        "write_availability:error_ratio_6h": 0.06053381553324165,
+        "write_latency:error_ratio_5m": 0.0,
+        "write_latency:error_ratio_1h": 0.0,
+        "write_latency:error_ratio_6h": 0.04750382883065529
+      },
+      "1797740798.882": {
+        "leader_availability:error_ratio_5m": 0.033333333333333326,
+        "leader_availability:error_ratio_1h": 0.002777777777777768,
+        "leader_availability:error_ratio_6h": 0.024310057418040376,
+        "write_availability:error_ratio_5m": 0.0007987769777030207,
+        "write_availability:error_ratio_1h": 0.0004,
+        "write_availability:error_ratio_6h": 0.059053046117612605,
+        "write_latency:error_ratio_5m": 0.00013344008540172592,
+        "write_latency:error_ratio_1h": 6.681365671135087e-05,
+        "write_latency:error_ratio_6h": 0.0462478178969975
+      }
+    }
+  },
+  "server": {
+    "server_p99_ms": 7.261,
+    "elections": {
+      "raft-cluster-1.raft:9090": 0.0,
+      "raft-cluster-0.raft:9090": 0.0,
+      "raft-cluster-2.raft:9090": 26.174
+    },
+    "max_term": 1117.0,
+    "fsyncs_over_250ms": {
+      "raft-cluster-1.raft:9090": 0.0,
+      "raft-cluster-0.raft:9090": 0.0,
+      "raft-cluster-2.raft:9090": 0.0
+    }
+  },
+  "fsync": {
+    "per_pod": {
+      "raft-cluster-0": {
+        "calls": 6191.326,
+        "over_250ms_prometheus": 0.0,
+        "over_250ms_logged": 0,
+        "max_s_logged": null,
+        "max_at_most_s_prometheus": 0.05,
+        "slow_calls": []
+      },
+      "raft-cluster-1": {
+        "calls": 7591.56,
+        "over_250ms_prometheus": 0.0,
+        "over_250ms_logged": 0,
+        "max_s_logged": null,
+        "max_at_most_s_prometheus": 0.05,
+        "slow_calls": []
+      },
+      "raft-cluster-2": {
+        "calls": 7630.821,
+        "over_250ms_prometheus": 0.0,
+        "over_250ms_logged": 0,
+        "max_s_logged": null,
+        "max_at_most_s_prometheus": 0.05,
+        "slow_calls": []
+      }
+    },
+    "max_s_any_pod": null,
+    "note": "max_s_logged is exact but only covers calls over 250ms; below that the histogram bound max_at_most_s_prometheus is the only figure."
+  }
+}

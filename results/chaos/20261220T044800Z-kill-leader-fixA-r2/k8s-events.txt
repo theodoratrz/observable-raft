@@ -1,0 +1,39 @@
+LAST SEEN   TYPE      REASON             OBJECT                             MESSAGE
+19m         Normal    Scheduled          pod/chaos-20261220t043141z-78pnj   Successfully assigned raft-system/chaos-20261220t043141z-78pnj to k3d-raft-server-0
+27m         Normal    Scheduled          pod/chaos-20261220t042332z-w2mzd   Successfully assigned raft-system/chaos-20261220t042332z-w2mzd to k3d-raft-server-0
+3m4s        Normal    Scheduled          pod/chaos-20261220t044800z-sfw4m   Successfully assigned raft-system/chaos-20261220t044800z-sfw4m to k3d-raft-server-0
+35m         Normal    Scheduled          pod/chaos-20261220t041523z-zsl4l   Successfully assigned raft-system/chaos-20261220t041523z-zsl4l to k3d-raft-server-0
+11m         Normal    Scheduled          pod/chaos-20261220t043951z-2d924   Successfully assigned raft-system/chaos-20261220t043951z-2d924 to k3d-raft-server-0
+35m         Normal    Pulled             pod/chaos-20261220t041523z-zsl4l   Container image "raft-loadgen:latest" already present on machine and can be accessed by the pod
+35m         Normal    Created            pod/chaos-20261220t041523z-zsl4l   Container created
+35m         Normal    Started            pod/chaos-20261220t041523z-zsl4l   Container started
+35m         Normal    SuccessfulCreate   job/chaos-20261220t041523z         Created pod: chaos-20261220t041523z-zsl4l
+34m         Warning   Unhealthy          pod/raft-cluster-0                 Readiness probe failed: dial tcp 10.42.0.169:50051: connect: connection refused
+33m         Normal    Completed          job/chaos-20261220t041523z         Job completed
+27m         Normal    Started            pod/chaos-20261220t042332z-w2mzd   Container started
+27m         Normal    Created            pod/chaos-20261220t042332z-w2mzd   Container created
+27m         Normal    Pulled             pod/chaos-20261220t042332z-w2mzd   Container image "raft-loadgen:latest" already present on machine and can be accessed by the pod
+27m         Normal    SuccessfulCreate   job/chaos-20261220t042332z         Created pod: chaos-20261220t042332z-w2mzd
+24m         Normal    Completed          job/chaos-20261220t042332z         Job completed
+19m         Normal    Created            pod/chaos-20261220t043141z-78pnj   Container created
+19m         Normal    Pulled             pod/chaos-20261220t043141z-78pnj   Container image "raft-loadgen:latest" already present on machine and can be accessed by the pod
+19m         Normal    SuccessfulCreate   job/chaos-20261220t043141z         Created pod: chaos-20261220t043141z-78pnj
+19m         Normal    Started            pod/chaos-20261220t043141z-78pnj   Container started
+18m         Warning   BackOff            pod/raft-cluster-0                 Back-off restarting failed container raft in pod raft-cluster-0_raft-system(181d621e-691d-40b0-9d08-460a3833fdfb)
+16m         Normal    Completed          job/chaos-20261220t043141z         Job completed
+11m         Normal    Pulled             pod/chaos-20261220t043951z-2d924   Container image "raft-loadgen:latest" already present on machine and can be accessed by the pod
+11m         Normal    Created            pod/chaos-20261220t043951z-2d924   Container created
+11m         Normal    Started            pod/chaos-20261220t043951z-2d924   Container started
+11m         Normal    SuccessfulCreate   job/chaos-20261220t043951z         Created pod: chaos-20261220t043951z-2d924
+10m         Normal    Pulled             pod/raft-cluster-2                 Container image "raft:latest" already present on machine and can be accessed by the pod
+10m         Normal    Started            pod/raft-cluster-2                 Container started
+10m         Normal    Created            pod/raft-cluster-2                 Container created
+8m40s       Normal    Completed          job/chaos-20261220t043951z         Job completed
+3m4s        Normal    Pulled             pod/chaos-20261220t044800z-sfw4m   Container image "raft-loadgen:latest" already present on machine and can be accessed by the pod
+3m4s        Normal    SuccessfulCreate   job/chaos-20261220t044800z         Created pod: chaos-20261220t044800z-sfw4m
+3m4s        Normal    Started            pod/chaos-20261220t044800z-sfw4m   Container started
+3m4s        Normal    Created            pod/chaos-20261220t044800z-sfw4m   Container created
+2m2s        Normal    Created            pod/raft-cluster-0                 Container created
+2m2s        Normal    Started            pod/raft-cluster-0                 Container started
+2m2s        Normal    Pulled             pod/raft-cluster-0                 Container image "raft:latest" already present on machine and can be accessed by the pod
+31s         Normal    Completed          job/chaos-20261220t044800z         Job completed
