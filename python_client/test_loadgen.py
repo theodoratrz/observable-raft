@@ -124,16 +124,49 @@ class LoadgenTests(unittest.IsolatedAsyncioTestCase):
             await asyncio.gather(*(s.stop(None) for s in servers))
         self.assertEqual(summary["failed"], 0, summary["failure_reasons"])
 
-    async def test_server_timeout_is_a_failure_and_not_retried(self):
+    async def test_server_timeout_alone_fails_as_server_timeout_at_the_deadline(self):
         nodes = {1: FakeNode("timeout")}
         servers, addrs = await start(nodes)
         try:
-            summary, _ = await run_quiet(args_for(addrs, rate=20, duration=0.5))
+            summary, _ = await run_quiet(args_for(addrs, rate=20, duration=0.5, deadline=0.3))
         finally:
             await asyncio.gather(*(s.stop(None) for s in servers))
         self.assertEqual(summary["ok"], 0)
         self.assertEqual(summary["failure_reasons"], {"server_timeout": summary["sent"]})
-        self.assertEqual(nodes[1].calls, summary["sent"])  # one attempt each
+        # Retried (with the 20ms back-off) until the deadline, not once.
+        self.assertGreater(nodes[1].calls, 2 * summary["sent"])
+        self.assertEqual(summary["server_timeout_retries"], nodes[1].calls)
+
+    async def test_server_timeout_tries_another_node_and_forgets_the_leader(self):
+        # Node 1 is a leader cut off from its followers; node 2 is the new one.
+        nodes = {1: FakeNode("timeout"), 2: FakeNode("leader")}
+        servers, addrs = await start(nodes)
+        cluster = loadgen.Cluster(addrs, attempt_timeout=1.0)
+        stats = loadgen.Stats()
+        try:
+            results = [await cluster.write(b"x", time.monotonic() + 1.0, stats) for _ in range(3)]
+        finally:
+            await cluster.close()
+            await asyncio.gather(*(s.stop(None) for s in servers))
+        self.assertEqual(results, ["ok"] * 3)
+        self.assertEqual(stats.server_timeout_retries, 1)
+        # Only the first write went to node 1; later ones go to node 2.
+        self.assertEqual((nodes[1].calls, nodes[2].calls), (1, 3))
+
+    async def test_server_timeout_then_hint_reaches_the_leader(self):
+        # After a timeout on 1, node 2 (a follower) points at the leader, 3.
+        nodes = {1: FakeNode("timeout"), 2: FakeNode("follower", leader_id=3), 3: FakeNode("leader")}
+        servers, addrs = await start(nodes)
+        cluster = loadgen.Cluster(addrs, attempt_timeout=1.0)
+        stats = loadgen.Stats()
+        try:
+            result = await cluster.write(b"x", time.monotonic() + 1.0, stats)
+        finally:
+            await cluster.close()
+            await asyncio.gather(*(s.stop(None) for s in servers))
+        self.assertEqual(result, "ok")
+        self.assertEqual((nodes[1].calls, nodes[2].calls, nodes[3].calls), (1, 1, 1))
+        self.assertEqual(cluster.leader, 3)
 
     async def test_no_leader_fails_at_client_deadline(self):
         nodes = {1: FakeNode("follower"), 2: FakeNode("follower")}

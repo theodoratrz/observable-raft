@@ -13,8 +13,16 @@ Each request is one logical client write:
   next node. Usually nothing was written; if the connection dropped after a
   dying leader appended the entry, the retry can write it twice. Commands
   are unique and never read back, so that does not change the counts;
-- PROPOSE_TIMEOUT / PROPOSE_LEADERSHIP_LOST / DEADLINE_EXCEEDED: counted as
-  failed and NOT retried, because the write may still have been applied;
+- PROPOSE_TIMEOUT: the node may be a leader cut off from its followers,
+  so the cached leader is forgotten and the write is tried on the next node
+  (the hint-following above then finds the real leader), within the same
+  deadline. If the deadline runs out first the write counts as
+  server_timeout. As with UNAVAILABLE, the first attempt may still commit,
+  so a retried write can be stored twice; commands are unique and never
+  read back, so the counts are unaffected. Retries are counted in the
+  summary (server_timeout_retries);
+- PROPOSE_LEADERSHIP_LOST / DEADLINE_EXCEEDED: counted as failed and NOT
+  retried, because the write may still have been applied;
 - the whole request, redirects included, must finish within --deadline.
 
 Output (stdout, one JSON object per line):
@@ -60,6 +68,7 @@ class Stats:
     ok_latencies: list = field(default_factory=list)
     per_second_latency_max: dict = field(default_factory=dict)
     redirects: int = 0
+    server_timeout_retries: int = 0
     skipped_in_flight_cap: int = 0
     events: list = field(default_factory=list)  # (scheduled_wall, latency_s, outcome)
 
@@ -86,10 +95,11 @@ class Cluster:
     async def write(self, command: bytes, deadline: float, stats: Stats) -> str:
         """Returns "ok" or a failure reason."""
         target = self.leader
+        timed_out = False  # a node answered PROPOSE_TIMEOUT for this write
         while True:
             remaining = deadline - time.monotonic()
             if remaining <= 0:
-                return "client_deadline"
+                return "server_timeout" if timed_out else "client_deadline"
             try:
                 resp = await self.stubs[target].Propose(
                     raft_pb2.ProposeRequest(command=command),
@@ -105,7 +115,7 @@ class Cluster:
                     # remaining budget; if that budget is gone, it is the
                     # end-to-end deadline that expired.
                     if time.monotonic() >= deadline:
-                        return "client_deadline"
+                        return "server_timeout" if timed_out else "client_deadline"
                     return "rpc_deadline"
                 return f"rpc_{e.code().name.lower()}"
 
@@ -122,7 +132,14 @@ class Cluster:
                     await asyncio.sleep(min(0.02, max(0.0, deadline - time.monotonic())))
                 continue
             if resp.result == raft_pb2.PROPOSE_TIMEOUT:
-                return "server_timeout"
+                # Leader unknown: stop sending new writes to this node too.
+                timed_out = True
+                stats.server_timeout_retries += 1
+                if self.leader == target:
+                    self.leader = self.next_after(target)
+                target = self.next_after(target)
+                await asyncio.sleep(min(0.02, max(0.0, deadline - time.monotonic())))
+                continue
             return "leadership_lost"
 
     async def close(self) -> None:
@@ -236,6 +253,7 @@ async def run(args) -> dict:
         "achieved_send_rate": round(total / send_elapsed, 2) if send_elapsed else None,
         "goodput_rps": round(ok_total / args.duration, 2),
         "redirects": stats.redirects,
+        "server_timeout_retries": stats.server_timeout_retries,
         "failure_reasons": dict(stats.reasons),
         "latency_ms": {
             "p50": ms(percentile(lat, 50)),
