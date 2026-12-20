@@ -255,14 +255,20 @@ pub fn spawn_node(config: NodeConfig) -> Result<RunningNode, Box<dyn std::error:
     Ok(RunningNode { tasks, shutdown })
 }
 
-/// Spawns the per-node tick loop: drives election timeouts, sends
-/// RequestVote while a candidate, and sends AppendEntries (entries or empty
-/// heartbeats) while leader. Runs every HEARTBEAT_INTERVAL, and immediately
-/// when a Propose wakes it.
+/// Spawns the per-node tick loop: drives election timeouts every
+/// HEARTBEAT_INTERVAL, and immediately when a Propose wakes it. After each
+/// tick it wakes one sender task per peer, which sends RequestVote while
+/// this node is a candidate and AppendEntries (entries or an empty
+/// heartbeat) while it is leader.
 ///
-/// Known limitation, kept on purpose until it has been measured (Phase 2):
-/// RPCs go to peers one at a time and have no deadline, so one slow or
-/// unreachable peer delays every other peer's heartbeat.
+/// Each peer has its own task and every RPC has a deadline (RPC_DEADLINE),
+/// so a slow or unreachable peer only delays its own RPCs. The first
+/// version sent to peers one at a time with no deadline. The pre-fix chaos
+/// runs (results/chaos/*-prefix-*) measured the cost. With one node
+/// partitioned for 30s, the other two had no leader for about 52s: both
+/// candidates waited on a RequestVote to the unreachable node. With a 200ms
+/// delay on one follower, write p99 rose to about 200ms because the healthy
+/// follower's AppendEntries waited behind the slow one.
 fn spawn_ticker(
     node: Arc<Mutex<node::Node>>,
     node_id: u64,
@@ -279,10 +285,24 @@ fn spawn_ticker(
 
         tracing::info!(node_id, "Node ticker starting");
 
+        let (ticks, _) = tokio::sync::watch::channel(());
+        // Dropped on return, which aborts the peer tasks.
+        let mut peers = tokio::task::JoinSet::new();
+        for peer_id in nodes_list.iter().copied().filter(|id| *id != node_id) {
+            let Some(addr) = addrs_map.get(&peer_id) else {
+                continue;
+            };
+            peers.spawn(peer_sender(
+                node.clone(),
+                node_id,
+                peer_id,
+                format!("http://{addr}"),
+                ticks.subscribe(),
+            ));
+        }
+
         let mut interval = interval(HEARTBEAT_INTERVAL);
         interval.set_missed_tick_behavior(MissedTickBehavior::Delay);
-        let mut client = client::RaftClient::new();
-        let metrics = node.lock().unwrap().metrics().cloned();
 
         loop {
             tokio::select! {
@@ -291,106 +311,120 @@ fn spawn_ticker(
                 _ = replicate_now.notified() => {}
             }
 
-            let (is_leader, is_candidate, current_term, last_log_index, last_log_term) = {
+            let (is_candidate, current_term) = {
                 let mut node = node.lock().unwrap();
                 node.tick();
                 (
-                    node.is_leader(),
                     node.role() == crate::types::Role::Candidate,
                     node.current_term(),
-                    node.last_log_index(),
-                    node.last_log_term(),
                 )
             };
-
             if is_candidate {
                 tracing::info!(node_id, current_term, "Candidate sending RequestVote");
-                for follower_id in &nodes_list {
-                    if *follower_id == node_id {
-                        continue;
-                    }
-                    let Some(addr) = addrs_map.get(follower_id) else {
-                        continue;
-                    };
+            }
+            ticks.send_replace(());
+        }
+    })
+}
 
-                    let vote_req = crate::raft::RequestVote {
-                        term: current_term,
-                        candidate_id: node_id,
-                        last_log_index,
-                        last_log_term,
-                    };
+/// Deadline for one RPC to one peer, connecting included. Under the 300ms
+/// minimum election timeout, so a peer that stops answering costs at most
+/// one missed heartbeat to that peer before the next attempt.
+const RPC_DEADLINE: Duration = Duration::from_millis(250);
 
-                    let start = Instant::now();
-                    let result = client
-                        .request_vote(*follower_id, &format!("http://{}", addr), vote_req)
-                        .await;
-                    if let Some(m) = &metrics {
-                        m.observe_peer_rpc(
-                            *follower_id,
-                            "request_vote",
-                            start.elapsed().as_secs_f64(),
-                            result.is_err(),
-                        );
+/// Sends this node's RPCs to one peer, one at a time, each time the ticker
+/// ticks. Ticks that arrive while an RPC is in flight are merged into one.
+async fn peer_sender(
+    node: Arc<Mutex<node::Node>>,
+    node_id: u64,
+    peer_id: u64,
+    addr: String,
+    mut ticks: tokio::sync::watch::Receiver<()>,
+) {
+    let mut client = client::RaftClient::new();
+    let metrics = node.lock().unwrap().metrics().cloned();
+
+    while ticks.changed().await.is_ok() {
+        enum Rpc {
+            Vote(crate::raft::RequestVote),
+            Append(crate::raft::AppendEntries),
+        }
+        let rpc = {
+            let node = node.lock().unwrap();
+            if node.role() == crate::types::Role::Candidate {
+                Rpc::Vote(crate::raft::RequestVote {
+                    term: node.current_term(),
+                    candidate_id: node_id,
+                    last_log_index: node.last_log_index(),
+                    last_log_term: node.last_log_term(),
+                })
+            } else if let Some(req) = node.build_append_entries_for(peer_id) {
+                Rpc::Append(req)
+            } else {
+                continue; // follower: nothing to send
+            }
+        };
+
+        let start = Instant::now();
+        match rpc {
+            Rpc::Vote(req) => {
+                let term = req.term;
+                let result = with_deadline(client.request_vote(peer_id, &addr, req)).await;
+                if let Some(m) = &metrics {
+                    m.observe_peer_rpc(
+                        peer_id,
+                        "request_vote",
+                        start.elapsed().as_secs_f64(),
+                        result.is_err(),
+                    );
+                }
+                match result {
+                    Ok(resp) => {
+                        let mut node = node.lock().unwrap();
+                        if resp.vote_granted {
+                            node.record_vote(peer_id, term);
+                        } else if resp.term > node.current_term() {
+                            node.become_follower(resp.term);
+                        }
                     }
-                    match result {
-                        Ok(resp) => {
-                            let mut node = node.lock().unwrap();
-                            if resp.vote_granted {
-                                node.record_vote(*follower_id, current_term);
-                            } else if resp.term > node.current_term() {
-                                node.become_follower(resp.term);
-                            }
-                        }
-                        Err(e) => {
-                            tracing::trace!(node_id, follower = follower_id, error = %e, "Failed to request vote");
-                        }
+                    Err(e) => {
+                        tracing::trace!(node_id, follower = peer_id, error = %e, "Failed to request vote");
                     }
                 }
             }
-
-            if is_leader {
-                for follower_id in &nodes_list {
-                    if *follower_id == node_id {
-                        continue;
+            Rpc::Append(req) => {
+                let result =
+                    with_deadline(client.append_entries(peer_id, &addr, req.clone())).await;
+                if let Some(m) = &metrics {
+                    m.observe_peer_rpc(
+                        peer_id,
+                        "append_entries",
+                        start.elapsed().as_secs_f64(),
+                        result.is_err(),
+                    );
+                }
+                match result {
+                    Ok(resp) => {
+                        node.lock()
+                            .unwrap()
+                            .handle_append_entries_response(peer_id, &req, &resp);
                     }
-                    let Some(addr) = addrs_map.get(follower_id) else {
-                        continue;
-                    };
-
-                    // None once this node is no longer leader.
-                    let Some(req) = node.lock().unwrap().build_append_entries_for(*follower_id)
-                    else {
-                        break;
-                    };
-
-                    let start = Instant::now();
-                    let result = client
-                        .append_entries(*follower_id, &format!("http://{}", addr), req.clone())
-                        .await;
-                    if let Some(m) = &metrics {
-                        m.observe_peer_rpc(
-                            *follower_id,
-                            "append_entries",
-                            start.elapsed().as_secs_f64(),
-                            result.is_err(),
-                        );
-                    }
-                    match result {
-                        Ok(resp) => {
-                            node.lock().unwrap().handle_append_entries_response(
-                                *follower_id,
-                                &req,
-                                &resp,
-                            );
-                        }
-                        Err(e) => {
-                            tracing::debug!(node_id, follower = follower_id, error = %e, "AppendEntries failed");
-                        }
+                    Err(e) => {
+                        tracing::debug!(node_id, follower = peer_id, error = %e, "AppendEntries failed");
                     }
                 }
             }
         }
-    })
+    }
+}
+
+async fn with_deadline<T>(
+    rpc: impl std::future::Future<Output = Result<T, Box<dyn std::error::Error>>>,
+) -> Result<T, Box<dyn std::error::Error>> {
+    match tokio::time::timeout(RPC_DEADLINE, rpc).await {
+        Ok(result) => result,
+        Err(elapsed) => Err(Box::new(elapsed)),
+    }
 }
 
 #[cfg(test)]
@@ -416,10 +450,37 @@ mod cluster_tests {
         configs: Vec<NodeConfig>,
         running: HashMap<u64, RunningNode>,
         _dirs: Vec<TempDir>,
+        _black_hole: Option<JoinHandle<()>>,
+    }
+
+    /// Accepts TCP connections on `port` and never answers on them, like a
+    /// peer behind a firewall that drops its replies.
+    fn black_hole(port: u16) -> JoinHandle<()> {
+        let listener = std::net::TcpListener::bind(("127.0.0.1", port)).unwrap();
+        listener.set_nonblocking(true).unwrap();
+        tokio::spawn(async move {
+            let listener = tokio::net::TcpListener::from_std(listener).unwrap();
+            let mut held = Vec::new();
+            while let Ok((socket, _)) = listener.accept().await {
+                held.push(socket);
+            }
+        })
     }
 
     impl TestCluster {
         fn start() -> Self {
+            Self::start_with(None)
+        }
+
+        /// Starts nodes 1-3, except `black_hole`, whose address answers
+        /// nothing.
+        fn start_with(black_hole_id: Option<u64>) -> Self {
+            // Node logs go to the test's captured output, shown only when
+            // the test fails.
+            let _ = tracing_subscriber::fmt()
+                .with_test_writer()
+                .with_ansi(false)
+                .try_init();
             let ids = [1u64, 2, 3];
             let grpc: Vec<u16> = ids.iter().map(|_| free_port()).collect();
             let peers: HashMap<u64, String> = ids
@@ -445,12 +506,18 @@ mod cluster_tests {
                 .collect();
             let running = configs
                 .iter()
+                .filter(|c| Some(c.id) != black_hole_id)
                 .map(|c| (c.id, spawn_node(c.clone()).unwrap()))
                 .collect();
+            let _black_hole = black_hole_id.map(|id| {
+                let i = ids.iter().position(|x| *x == id).unwrap();
+                black_hole(grpc[i])
+            });
             Self {
                 configs,
                 running,
                 _dirs: dirs,
+                _black_hole,
             }
         }
 
@@ -567,6 +634,30 @@ mod cluster_tests {
         assert!(after.current_term >= before.current_term);
         cluster.wait_for_commit(follower, last_index).await;
 
+        cluster.stop_all().await;
+    }
+
+    /// One peer accepts connections and never answers. The other two must
+    /// still elect a leader and commit every write within the propose
+    /// timeout. With sequential sends and no deadline, the leader waited on
+    /// the silent peer and stopped sending heartbeats to the healthy one.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn a_silent_peer_does_not_stall_the_other_two() {
+        let cluster = TestCluster::start_with(Some(3));
+        let leader = cluster.wait_for_leader().await;
+        let follower = if leader == 1 { 2 } else { 1 };
+
+        let mut last_index = 0;
+        for i in 0..50 {
+            let resp = cluster.propose(leader, format!("w{i}").as_bytes()).await;
+            assert_eq!(resp.result(), ProposeResult::ProposeOk, "write {i}");
+            last_index = resp.index;
+        }
+        cluster.wait_for_commit(follower, last_index).await;
+
+        // Leadership stayed put: the follower kept hearing from the leader.
+        let s = cluster.status(leader).await.unwrap();
+        assert_eq!(s.role, "leader");
         cluster.stop_all().await;
     }
 
