@@ -80,6 +80,7 @@ reported as an unexplained regression, not explained away.
 | Set | Scenarios ×3 | Raft image in the cluster | Notes |
 |---|---|---|---|
 | fixC | partition-leader, slow-leader | d1a2ec5 | Fix C (960f7b1) plus election-timeout logging (d1a2ec5); the logging changes no behaviour |
+| fixD | kill-follower, partition-follower, quorum-loss | d1a2ec5 | Fix D is a Service change only (`publishNotReadyAddresses: true`), applied with `kubectl apply`; the pods were not restarted. Each run's meta.json records the setting as read from the cluster |
 
 ## Fix C: partition-leader and slow-leader (set fixC)
 

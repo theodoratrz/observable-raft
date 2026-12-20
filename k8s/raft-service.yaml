@@ -7,6 +7,13 @@ metadata:
     app: raft
 spec:
   clusterIP: None  # Headless service for StatefulSet
+  # Publish each pod's DNS name as soon as it has an IP, not only once it
+  # passes the readiness probe (Fix D). Raft nodes find their peers by these
+  # names. Without this, a restarted node could reach its peers for about
+  # 14s while they could not resolve it, and its RequestVotes with higher
+  # terms forced the leader to step down again and again (no pre-vote): see
+  # docs/known-limitations.md and results/chaos/*-kill-follower-fixB-*.
+  publishNotReadyAddresses: true
   selector:
     app: raft
   ports:

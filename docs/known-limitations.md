@@ -17,3 +17,40 @@ while its peers cannot resolve it. A fresh timer would make each gap in a
 storm longer, not remove the storm. Behaviour is not changed; the timer
 left at each step-down is logged ("Stepping down to follower",
 `timer_remaining_ms`).
+
+## No pre-vote: a node that cannot hear the leader raises the term
+
+The nodes do not implement pre-vote (Raft thesis §9.6) or check-quorum. A
+node that stops hearing from the leader times out, increments its term and
+asks for votes. When it can reach the others again, its higher term makes
+the leader step down, even if that node cannot win (its log is behind) and
+the old leader was healthy. Pre-vote is not implemented; this is the
+evidence of what it costs. Term growth per run (highest term seen at the
+end minus the leader's term at the start), from `results/chaos/`:
+
+| Scenario | Set | Term growth, r1 / r2 / r3 | What raised it |
+|---|---|---|---|
+| kill-follower | prefix, hypothesis, fixA, fixB | 0 / 48 / 50, 0 / 59 / 45, 0 / 52 / 46, 0 / 50 / 56 | r2 and r3: the restarted follower, for the ~14s it was not in DNS (r1 restarted at once: no growth) |
+| partition-follower | fixB | 63 / 146 / 102 | the partitioned follower, during the 30s fault and after the heal |
+| quorum-loss | prefix | 79 / 46 / 92 | the two restarted nodes while they were not in DNS |
+| quorum-loss | fixB | 104 / 83 / 86 | the same |
+| kill-leader | every set | 1 / 1 / 1 | one ordinary election |
+| partition-follower | prefix | 3 / 2 / 2 | low only because the pre-fix node sent RPCs one at a time with no deadline, so the partitioned node blocked and stopped starting elections |
+
+Rolling restarts for deploys do the same: the term went from 807 to 813
+(hypothesis deploy), 917 to 1,065 (Fix A), 1,166 to 1,308 (Fix B) and
+2,014 to 2,039 (Fix C and the timeout-logging build, two restarts).
+
+In the kill-follower runs the leader was forced to step down 22 to 35
+times per storm, and writes waited for a leader each time (see the
+kill-follower latency section of `docs/results.md`).
+
+Two causes add up here. One is in the cluster setup: the headless service
+published a pod in DNS only once it was Ready, about 14s after a restart,
+so the restarted node could reach its peers but they could not reach it.
+Fix D (`publishNotReadyAddresses: true` on the service) removes that gap;
+its runs test whether the storms go away. The other is in the protocol:
+without pre-vote, any node that is cut off from the leader (a real
+partition, not only DNS) still raises the term and disrupts the cluster
+when it comes back. Fix D does not change that, and partition-follower
+will still show it.

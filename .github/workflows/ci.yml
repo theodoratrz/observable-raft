@@ -84,7 +84,7 @@ jobs:
       - name: alert sink tests
         run: python -m unittest -v monitoring/test_alert_sink.py
       - name: chaos analysis tests
-        run: python -m unittest -v scripts/test_chaos_analyze.py scripts/test_prom_window.py
+        run: python -m unittest -v scripts/test_chaos_analyze.py scripts/test_prom_window.py scripts/test_k8s_manifests.py
 
   monitoring:
     name: prometheus rules · alertmanager · dashboards
