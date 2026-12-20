@@ -270,6 +270,7 @@ M_GIT_HEAD="$(git rev-parse HEAD)" M_GIT_STATUS="$(git status --porcelain --untr
 M_RAFT_REV="$(image_label raft rev)" M_RAFT_ID="$(image_label raft id)" \
 M_LOADGEN_REV="$(image_label raft-loadgen rev)" \
 M_POD_IMAGES="$(kubectl -n "$NS" get pods -l app=raft -o jsonpath='{range .items[*]}{.metadata.name}={.status.containerStatuses[0].imageID} {end}')" \
+M_SVC_NOT_READY="$(kubectl -n "$NS" get service raft -o jsonpath='{.spec.publishNotReadyAddresses}')" \
 python3 - "$DIR/meta.json" <<'EOF'
 import json, os, sys
 e = os.environ
@@ -296,6 +297,8 @@ json.dump({
         "loadgen_image_revision_in_cluster": e["M_LOADGEN_REV"],
         "running_pod_image_ids": e["M_POD_IMAGES"].split(),
     },
+    # As applied in the cluster, not as in k8s/raft-service.yaml.
+    "raft_service_publish_not_ready_addresses": e["M_SVC_NOT_READY"] == "true",
 }, open(sys.argv[1], "w"), indent=2)
 EOF
 
