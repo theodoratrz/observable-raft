@@ -261,7 +261,7 @@ pub fn spawn_node(config: NodeConfig) -> Result<RunningNode, Box<dyn std::error:
 /// this node is a candidate and AppendEntries (entries or an empty
 /// heartbeat) while it is leader.
 ///
-/// Each peer has its own task and every RPC has a deadline (RPC_DEADLINE),
+/// Each peer has its own task and every RPC has a deadline (client::RPC_DEADLINE),
 /// so a slow or unreachable peer only delays its own RPCs. The first
 /// version sent to peers one at a time with no deadline. The pre-fix chaos
 /// runs (results/chaos/*-prefix-*) measured the cost. With one node
@@ -327,11 +327,6 @@ fn spawn_ticker(
     })
 }
 
-/// Deadline for one RPC to one peer, connecting included. Under the 300ms
-/// minimum election timeout, so a peer that stops answering costs at most
-/// one missed heartbeat to that peer before the next attempt.
-const RPC_DEADLINE: Duration = Duration::from_millis(250);
-
 /// Sends this node's RPCs to one peer, one at a time, each time the ticker
 /// ticks. Ticks that arrive while an RPC is in flight are merged into one.
 async fn peer_sender(
@@ -369,7 +364,7 @@ async fn peer_sender(
         match rpc {
             Rpc::Vote(req) => {
                 let term = req.term;
-                let result = with_deadline(client.request_vote(peer_id, &addr, req)).await;
+                let result = client.request_vote(peer_id, &addr, req).await;
                 if let Some(m) = &metrics {
                     m.observe_peer_rpc(
                         peer_id,
@@ -393,8 +388,7 @@ async fn peer_sender(
                 }
             }
             Rpc::Append(req) => {
-                let result =
-                    with_deadline(client.append_entries(peer_id, &addr, req.clone())).await;
+                let result = client.append_entries(peer_id, &addr, req.clone()).await;
                 if let Some(m) = &metrics {
                     m.observe_peer_rpc(
                         peer_id,
@@ -415,15 +409,6 @@ async fn peer_sender(
                 }
             }
         }
-    }
-}
-
-async fn with_deadline<T>(
-    rpc: impl std::future::Future<Output = Result<T, Box<dyn std::error::Error>>>,
-) -> Result<T, Box<dyn std::error::Error>> {
-    match tokio::time::timeout(RPC_DEADLINE, rpc).await {
-        Ok(result) => result,
-        Err(elapsed) => Err(Box::new(elapsed)),
     }
 }
 
@@ -724,6 +709,86 @@ mod cluster_tests {
             "took {:?}",
             start.elapsed()
         );
+    }
+
+    /// A listener that accepts TCP connections and never answers, like a
+    /// peer behind a partition that drops packets on an established
+    /// connection. Returns its address and the number of accepted
+    /// connections.
+    fn counting_black_hole() -> (String, Arc<std::sync::atomic::AtomicUsize>, JoinHandle<()>) {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        listener.set_nonblocking(true).unwrap();
+        let addr = format!("http://{}", listener.local_addr().unwrap());
+        let accepted = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let count = accepted.clone();
+        let task = tokio::spawn(async move {
+            let listener = tokio::net::TcpListener::from_std(listener).unwrap();
+            let mut held = Vec::new();
+            while let Ok((socket, _)) = listener.accept().await {
+                count.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                held.push(socket);
+            }
+        });
+        (addr, accepted, task)
+    }
+
+    /// Fix C: RPCs on a connection that never answers expire; the channel
+    /// is kept through fewer than DEADLINE_EXPIRIES_BEFORE_RECONNECT
+    /// expiries in a row and replaced by a new connection after that many.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn channel_to_a_blackholed_peer_is_replaced_after_consecutive_expiries() {
+        use std::sync::atomic::Ordering::SeqCst;
+        let (addr, accepted, hole) = counting_black_hole();
+        let mut peers = client::RaftClient::new();
+        let vote = crate::raft::RequestVote {
+            term: 0,
+            candidate_id: 99,
+            last_log_index: 0,
+            last_log_term: 0,
+        };
+
+        for i in 1..client::DEADLINE_EXPIRIES_BEFORE_RECONNECT {
+            let start = Instant::now();
+            assert!(peers.request_vote(1, &addr, vote.clone()).await.is_err());
+            assert!(start.elapsed() < client::RPC_DEADLINE + Duration::from_millis(100));
+            assert!(peers.has_channel(1), "channel dropped after {i} expiries");
+        }
+        assert_eq!(accepted.load(SeqCst), 1);
+
+        assert!(peers.request_vote(1, &addr, vote.clone()).await.is_err());
+        assert!(!peers.has_channel(1), "channel kept after the limit");
+
+        // The next RPC opens a new connection.
+        assert!(peers.request_vote(1, &addr, vote).await.is_err());
+        assert_eq!(accepted.load(SeqCst), 2);
+        hole.abort();
+    }
+
+    /// Fix C: with no RPC deadline at all, HTTP/2 keepalive alone fails a
+    /// connection to a peer that has stopped answering.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn keepalive_fails_a_connection_to_a_silent_peer() {
+        let (addr, _accepted, hole) = counting_black_hole();
+        let channel = client::connect_channel(&addr).await.unwrap();
+        let mut raw = RaftServiceClient::new(channel);
+        let vote = crate::raft::RequestVote {
+            term: 0,
+            candidate_id: 99,
+            last_log_index: 0,
+            last_log_term: 0,
+        };
+        let start = Instant::now();
+        let result = tokio::time::timeout(Duration::from_secs(10), raw.request_vote_rpc(vote))
+            .await
+            .expect("RPC still pending after 10s: keepalive did not fire");
+        assert!(result.is_err());
+        // Interval 1s + timeout 1s, with slack.
+        assert!(
+            start.elapsed() < Duration::from_secs(4),
+            "took {:?}",
+            start.elapsed()
+        );
+        hole.abort();
     }
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
