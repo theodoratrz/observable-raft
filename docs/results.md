@@ -80,6 +80,7 @@ reported as an unexplained regression, not explained away.
 | Set | Scenarios ×3 | Raft image in the cluster | Notes |
 |---|---|---|---|
 | fixC | partition-leader, slow-leader | d1a2ec5 | Fix C (960f7b1) plus election-timeout logging (d1a2ec5); the logging changes no behaviour |
+| fixE | partition-leader | c3463f9 | Fix E: check-quorum (7b997d7) and the loadgen retrying on server_timeout (c3463f9); both images built from c3463f9 |
 | fixD | kill-follower, partition-follower, quorum-loss | d1a2ec5 | Fix D is a Service change only (`publishNotReadyAddresses: true`), applied with `kubectl apply`; the pods were not restarted. Each run's meta.json records the setting as read from the cluster |
 
 ## Fix C: partition-leader and slow-leader (set fixC)
@@ -196,3 +197,52 @@ What is left in quorum-loss, from the node logs (all three runs):
 
 fsync: no fsync over 250ms in any run. The highest bucket was ≤250ms in
 quorum-loss fixD-r2 and ≤100ms or less in the others.
+
+## Fix E: partition-leader (set fixE)
+
+Fix E has two parts. On the server, check-quorum (7b997d7): a leader that
+has not heard from a majority within 600ms steps down, keeping its term.
+On the client (the load generator, c3463f9), a `server_timeout` makes it
+forget the leader and try the next node within the same deadline. All
+three runs used git c3463f9 (clean tree) with the raft and loadgen images
+both built from it. Three runs, 7,500 writes at 50/s, the leader
+partitioned for 30s.
+
+| Run | Failed writes | Failure reasons | Failures from / to (s after inject) | New leader at | Old leader steps down at | p99 / max | Term growth |
+|---|---|---|---|---|---|---|---|
+| partition-leader fixC-r1 | 1,503 | server_timeout, leadership_lost | 0 to 30 | 1.33 s | at the heal | 13 / 45 ms | 3 |
+| partition-leader fixC-r2 | 1,503 | the same | 0 to 30 | 1.23 s | at the heal | 13 / 46 ms | 1 |
+| partition-leader fixC-r3 | 1,502 | the same | -1 to 30 | 0.61 s | at the heal | 12 / 62 ms | 1 |
+| partition-leader fixE-r1 | 30 | 30 leadership_lost | -1 to 0 | 0.46 s | 0.67 s | 12 / 210 ms | 61 |
+| partition-leader fixE-r2 | 30 | 30 leadership_lost | 0 to 1 | 1.22 s | 1.33 s | 13 / 88 ms | 58 |
+| partition-leader fixE-r3 | 31 | 31 leadership_lost | 0 to 0 | 0.98 s | 1.23 s | 13 / 83 ms | 59 |
+
+The failure seconds come from the load generator's per-second counts and
+are accurate to about a second. The step-down times come from the old
+leader's "Check-quorum" log line. Term growth for Fix C is the highest
+term at the end minus the leader's term at the start, as in
+`docs/known-limitations.md`.
+
+Measured:
+
+- Failed writes per run went from about 1,500 to 30 or 31, all within
+  about a second of the partition. They are the writes the old leader had
+  accepted but not committed when it stepped down. They fail as
+  `leadership_lost` with an unknown outcome and are not retried, by design.
+- The old leader steps down 0.67 to 1.33s after the fault: the 600ms
+  window plus however long the partition takes to stop its replies.
+  Until then, new writes still reach it.
+- Not exercised: the client part of Fix E. No run had a `server_timeout`
+  (server_timeout_retries 0), because the old leader stepped down before
+  its 1s propose timeout. The client change is covered by its unit tests
+  only. There is no chaos measurement of it.
+- Cost: the old leader now stands for election throughout the partition,
+  as a partitioned follower does, and the term grows by about 60 per run
+  instead of 1 to 3 (no pre-vote, `docs/known-limitations.md`). At the heal its
+  higher term forces one election (30.2, 30.9 and 30.7s after the fault).
+  No write failed then.
+- slow-leader was not rerun on Fix E. The 600ms window was chosen so a
+  200ms-delayed leader keeps its quorum, but that is not measured yet.
+
+fsync: none over 250ms. The highest bucket was ≤250ms in fixE-r1 and ≤50ms
+in r2 and r3.

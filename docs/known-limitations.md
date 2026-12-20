@@ -38,6 +38,8 @@ end minus the leader's term at the start), from `results/chaos/`:
 | quorum-loss | fixD | 20 / 18 / 8 | a restarted node whose timer fired before the leader's first heartbeat (r1, r2: it deposed the leader); see `docs/results.md` |
 | kill-follower | fixD | 0 / 0 / 0 | none: with the DNS gap closed the restarted follower heard the leader in time |
 | kill-leader | every set | 1 / 1 / 1 | one ordinary election |
+| partition-leader | fixC | 3 / 1 / 1 | one election (r1: one more after the heal, term +3); the cut-off leader stayed leader and did not stand |
+| partition-leader | fixE | 61 / 58 / 59 | with check-quorum the cut-off leader steps down and then stands for election throughout the partition; one forced election at the heal |
 | partition-follower | prefix | 3 / 2 / 2 | low only because the pre-fix node sent RPCs one at a time with no deadline, so the partitioned node blocked and stopped starting elections |
 
 Rolling restarts for deploys do the same: the term went from 807 to 813
