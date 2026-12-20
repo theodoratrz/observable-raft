@@ -32,8 +32,11 @@ end minus the leader's term at the start), from `results/chaos/`:
 |---|---|---|---|
 | kill-follower | prefix, hypothesis, fixA, fixB | 0 / 48 / 50, 0 / 59 / 45, 0 / 52 / 46, 0 / 50 / 56 | r2 and r3: the restarted follower, for the ~14s it was not in DNS (r1 restarted at once: no growth) |
 | partition-follower | fixB | 63 / 146 / 102 | the partitioned follower, during the 30s fault and after the heal |
+| partition-follower | fixD | 60 / 59 / 61 | the partitioned follower during the fault; one forced election at the heal (DNS gap closed, so no storm after it) |
 | quorum-loss | prefix | 79 / 46 / 92 | the two restarted nodes while they were not in DNS |
 | quorum-loss | fixB | 104 / 83 / 86 | the same |
+| quorum-loss | fixD | 20 / 18 / 8 | a restarted node whose timer fired before the leader's first heartbeat (r1, r2: it deposed the leader); see `docs/results.md` |
+| kill-follower | fixD | 0 / 0 / 0 | none: with the DNS gap closed the restarted follower heard the leader in time |
 | kill-leader | every set | 1 / 1 / 1 | one ordinary election |
 | partition-follower | prefix | 3 / 2 / 2 | low only because the pre-fix node sent RPCs one at a time with no deadline, so the partitioned node blocked and stopped starting elections |
 
@@ -49,8 +52,10 @@ Two causes add up here. One is in the cluster setup: the headless service
 published a pod in DNS only once it was Ready, about 14s after a restart,
 so the restarted node could reach its peers but they could not reach it.
 Fix D (`publishNotReadyAddresses: true` on the service) removes that gap;
-its runs test whether the storms go away. The other is in the protocol:
+its runs (set fixD) measured term growth 0 / 0 / 0 in kill-follower. The other is in the protocol:
 without pre-vote, any node that is cut off from the leader (a real
 partition, not only DNS) still raises the term and disrupts the cluster
-when it comes back. Fix D does not change that, and partition-follower
-will still show it.
+when it comes back. Fix D does not change that: partition-follower still
+grew the term by about 60 per run on Fix D, and in quorum-loss a restarted
+node whose timer fired before the leader's first heartbeat deposed the
+leader in two of three runs.

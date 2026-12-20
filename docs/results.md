@@ -113,3 +113,86 @@ slow-leader (200ms delay on the leader's traffic) is unchanged from Fix B:
 0 failed writes and p99 600 or 601ms in all three runs, against 0 failed
 and 599 to 600ms on Fix B. No channel was dropped in these runs, so a slow
 but live peer is not reconnected.
+
+## Fix D: kill-follower, partition-follower, quorum-loss (set fixD)
+
+Fix D publishes raft pods in DNS before they are Ready. All nine runs ran on
+git 32969e5 (clean tree) with raft image d1a2ec5, and each meta.json records
+`raft_service_publish_not_ready_addresses: true` as read from the cluster.
+Three runs per scenario, 7,500 writes at 50/s. The fixB rows are the same
+scenarios on the previous build, for comparison.
+
+**The prediction held.** In all three kill-follower runs no election took
+place after the restart, no write failed, and p99 was 13, 12 and 12ms.
+That includes r2 and r3, whose follower took 10.2s and 24.5s to restart:
+the kubelet CrashLoop back-off is still there, as expected, but it no
+longer causes elections.
+
+| Run | Restart | Elections won after inject | Failed writes | p99 / max | Term growth |
+|---|---|---|---|---|---|
+| kill-follower fixB-r1 | 0.3 s | 0 | 0 | 12 / 34 ms | 0 |
+| kill-follower fixB-r2 | 11.0 s | 25 | 5 | 49 / 212 ms | 50 |
+| kill-follower fixB-r3 | 25.2 s | 27 | 4 | 250 / 492 ms | 56 |
+| kill-follower fixD-r1 | 0.9 s | 0 | 0 | 13 / 152 ms | 0 |
+| kill-follower fixD-r2 | 10.2 s | 0 | 0 | 12 / 54 ms | 0 |
+| kill-follower fixD-r3 | 24.5 s | 0 | 0 | 12 / 52 ms | 0 |
+
+partition-follower (one follower cut off for 30s):
+
+| Run | Failed writes | Elections won | Leaderless | p99 / max | Term growth |
+|---|---|---|---|---|---|
+| partition-follower fixB-r1 | 1 | 3 | 2 s | 14 / 396 ms | 63 |
+| partition-follower fixB-r2 | 4 | 43 | 22 s | 205 / 516 ms | 146 |
+| partition-follower fixB-r3 | 1 | 22 | 9 s | 58 / 391 ms | 102 |
+| partition-follower fixD-r1 | 0 | 1 | 0 s | 13 / 80 ms | 60 |
+| partition-follower fixD-r2 | 0 | 1 | 0 s | 13 / 67 ms | 59 |
+| partition-follower fixD-r3 | 0 | 1 | 0 s | 13 / 53 ms | 61 |
+
+The partitioned node still raises the term by about 60 during the fault
+(no pre-vote, see `docs/known-limitations.md`), and its higher term still
+forces one election at the heal. Within the 15s scrape resolution that
+election left no gap and failed no writes. The post-heal storms of Fix B
+are gone.
+
+quorum-loss (both followers killed; the leader keeps running):
+
+| Run | Failed writes (server-counted) | Last second with failures (s after inject) | p99 / max | Term growth |
+|---|---|---|---|---|
+| quorum-loss fixB-r1 | 2,627 (0) | 53 | 1,058 / 2,000 ms | 104 |
+| quorum-loss fixB-r2 | 2,160 (1,561) | 44 | 927 / 1,984 ms | 83 |
+| quorum-loss fixB-r3 | 2,179 (1,583) | 54 | 929 / 1,989 ms | 86 |
+| quorum-loss fixD-r1 | 1,663 (1,549) | 33 | 828 / 1,988 ms | 20 |
+| quorum-loss fixD-r2 | 1,662 (1,565) | 33 | 829 / 1,972 ms | 18 |
+| quorum-loss fixD-r3 | 1,464 (1,474) | 30 | 230 / 990 ms | 8 |
+
+"Last second with failures" is the start of the last load-generator second
+with a failed write. Requests in that second have a 2s client deadline,
+so writes are back about 2s later. The killed pods restart about 31s
+after the kill (kubelet back-off). Fix D's "1st election" figure in the
+chaos table (36, 36 and 43s) is not the recovery time. In r3 the old leader
+kept its leadership and writes resumed as soon as node 2 was back, before
+any election.
+
+What is left in quorum-loss, from the node logs (all three runs):
+
+- r1, r2: the restarted node 2's election timer expired 0.6s after it
+  started, before the leader's first heartbeat reached it. It stood for
+  election and its higher term deposed the leader (no pre-vote). The leader
+  then needed a channel to node 2 to win again, and its reconnects kept
+  failing until +36.0s, 5.0s and 4.6s after node 2 was back. Connect
+  failures are logged at debug level, so the cause is not in the logs. It
+  is consistent with CoreDNS's negative cache (kubernetes plugin TTL 5s
+  under `cache 30`): an NXDOMAIN cached just before the record appeared
+  would last up to 5s. This is not proven, and no DNS query logs were taken.
+  In r3 the leader reached node 2 0.4s after it came back.
+- r3: node 2 got the heartbeat before its timer fired, so the leader kept
+  its term and writes resumed at about +31s. When node 3 came back at +42.5s
+  its timer did fire, and it set off 4 elections in 1.7s with no failed
+  writes (p99 230ms).
+- The server-counted failures are a little above the client's in r3
+  (1,474 against 1,464). The two count differently: the server counts
+  failed proposals and the client counts failed requests. This was not
+  investigated further.
+
+fsync: no fsync over 250ms in any run. The highest bucket was ≤250ms in
+quorum-loss fixD-r2 and ≤100ms or less in the others.
