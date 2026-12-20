@@ -26,6 +26,11 @@ def tracing(msg: str, **fields) -> str:
     return f"\x1b[2m2026-12-18T00:00:00.000000Z\x1b[0m \x1b[32m INFO\x1b[0m \x1b[2mraft::node\x1b[0m\x1b[2m:\x1b[0m {msg} {kv}"
 
 
+def write_json(path: str, value) -> None:
+    with open(path, "w") as f:
+        json.dump(value, f)
+
+
 def write_run(d: str, *, new_leader: bool = True) -> None:
     os.makedirs(os.path.join(d, "logs"))
     meta = {
@@ -34,7 +39,7 @@ def write_run(d: str, *, new_leader: bool = True) -> None:
         "leader_before": {"pod": "raft-cluster-0", "term": 106},
         "run_start": T - 70, "inject": T, "inject_done": T + 0.05, "heal": None,
     }
-    json.dump(meta, open(os.path.join(d, "meta.json"), "w"))
+    write_json(os.path.join(d, "meta.json"), meta)
     start = T - 60
     load = [
         {"type": "second", "t": 0},
@@ -45,7 +50,7 @@ def write_run(d: str, *, new_leader: bool = True) -> None:
         {"type": "event", "sched": T + 0.5, "latency_ms": 800.0, "outcome": "client_deadline"},
         {"type": "summary", "wall_start": start, "duration_s": 150, "sent": 7500, "ok": 7496, "failed": 4,
          "error_ratio": 0.000533, "failure_reasons": {"rpc_deadline": 1, "leadership_lost": 1, "client_deadline": 2},
-         "latency_ms": {"p50": 5.0, "p99": 20.0}, "settings": {"slow_ms": 100.0}},
+         "latency_ms": {"p50": 5.0, "p99": 20.0, "max": 1000.0}, "settings": {"slow_ms": 100.0}},
     ]
     with open(os.path.join(d, "load.jsonl"), "w") as f:
         f.writelines(json.dumps(x) + "\n" for x in load)
@@ -60,14 +65,14 @@ def write_run(d: str, *, new_leader: bool = True) -> None:
             "raft-cluster-2.raft:9090": {"calls": 9000.0, "over_250ms": 0.0, "max_at_most_s": 0.01},
         },
     }
-    json.dump(prom, open(os.path.join(d, "prom.json"), "w"))
+    write_json(os.path.join(d, "prom.json"), prom)
     alerts = [
         {"status": "firing", "alertname": "RaftNodeDown", "received_at": T + 80.5},
         {"status": "firing", "alertname": "RaftNodeDown", "received_at": T + 90.0},
         {"status": "firing", "alertname": "Stale", "received_at": T - 999},  # before this run
         {"status": "resolved", "alertname": "Other", "received_at": T + 10},
     ]
-    json.dump(alerts, open(os.path.join(d, "alerts.json"), "w"))
+    write_json(os.path.join(d, "alerts.json"), alerts)
     logs = {
         "raft-cluster-0.previous.log": [(T - 500, tracing("Node became leader", node_id=1, term=106))],
         "raft-cluster-0.log": [
@@ -142,6 +147,39 @@ class AnalyzeTests(unittest.TestCase):
             a = ca.analyze(d)
         self.assertIsNone(a["leadership"]["new_leader"])
         self.assertIn("no election", ca.brief(a))
+
+
+class TableTests(unittest.TestCase):
+    def test_row_from_saved_analysis(self):
+        with tempfile.TemporaryDirectory() as d:
+            write_run(d)
+            write_json(os.path.join(d, "burn.json"), {
+                str(T): {"leader_availability:error_ratio_6h": 0.0005, "write_availability:error_ratio_6h": 0.002},
+                str(T + 100): {"leader_availability:error_ratio_6h": 0.9, "write_availability:error_ratio_6h": 0.9}})
+            prom = ca.load_json(os.path.join(d, "prom.json"))
+            prom["alerts_fired_first_seen"]["RaftEarlier"] = T - 30  # firing before inject
+            write_json(os.path.join(d, "prom.json"), prom)
+            write_json(os.path.join(d, "analysis.json"), ca.analyze(d))
+            lines = ca.table([d]).splitlines()
+        self.assertEqual(len(lines), 3)
+        cells = [c.strip() for c in lines[2].strip("|").split("|")]
+        row = dict(zip(ca.TABLE_HEADER, cells))
+        self.assertEqual(row["run"], "kill-leader " + os.path.basename(d))  # no label: the folder name
+        self.assertEqual(row["target"], "0")
+        self.assertEqual(row["1st election s"], "0.81")
+        self.assertEqual(row["failed / sent (server-counted)"], "3 / 7500 (1)")
+        self.assertEqual(row["alerts fired after inject (delay)"], "NodeDown 75s (sink 80s)")
+        self.assertEqual(row["already firing at inject"], "Earlier")
+        # the context at injection, not the one at the end; burn rate = ratio / (1 - objective)
+        self.assertEqual(row["6h burn at inject (leader / writes)"], "0.50 / 2.00")
+        self.assertEqual(row["fsync >250ms / max"], "2 / ≤1000ms")
+
+    def test_row_without_burn_context(self):
+        with tempfile.TemporaryDirectory() as d:
+            write_run(d)
+            write_json(os.path.join(d, "analysis.json"), ca.analyze(d))
+            row = dict(zip(ca.TABLE_HEADER, [c.strip() for c in ca.table([d]).splitlines()[2].strip("|").split("|")]))
+        self.assertEqual(row["6h burn at inject (leader / writes)"], "n/a / n/a")
 
 
 class ParseTests(unittest.TestCase):

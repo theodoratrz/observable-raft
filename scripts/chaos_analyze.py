@@ -8,6 +8,7 @@ Subcommands:
     context --prometheus URL --at T.. burn-rate context (error ratios) at times T
     analyze <run dir>                 analysis.json for a run (offline, from files)
     brief   <analysis.json>           one-paragraph human summary
+    table   <run dir>...              markdown table, one row per run (docs/results.md)
 
 All times are Unix seconds on the Docker VM clock, the clock used by pod log
 timestamps, loadgen and Prometheus. Stdlib only.
@@ -337,6 +338,71 @@ def brief(a: dict) -> str:
     )
 
 
+def table_row(a: dict, label: str) -> list[str]:
+    """One run as table cells. Every figure comes from its analysis.json."""
+    lead, tp, c, al = a["leadership"], a["target_process"], a["client"], a["alerts"]
+    nl = lead["new_leader"]
+    lat = c["latency_ms"]
+    broken = [k for k, v in a["slo"].items() if not v["held_in_window"]]
+    caused = sorted(k for k, v in al["fired_prometheus"].items() if v["seconds_after_inject"] >= 0)
+    before = sorted(k for k, v in al["fired_prometheus"].items() if v["seconds_after_inject"] < 0)
+    delivered = {k: v["seconds_after_inject"] for k, v in al["delivered_to_sink"].items()}
+    # chaos.sh asks for the context at the injection time first, then at the end.
+    ctx = al["burn_context"] or {}
+    burn = ctx[min(ctx, key=float)] if ctx else {}
+
+    def fired(name: str) -> str:
+        s = f"{short_alert(name)} {al['fired_prometheus'][name]['seconds_after_inject']:.0f}s"
+        return s + (f" (sink {delivered[name]:.0f}s)" if name in delivered else " (no notification)")
+
+    def burn_rate(sli: str) -> str:
+        ratio = burn.get(f"{sli}:error_ratio_6h")
+        return "n/a" if ratio is None else f"{ratio / (1 - OBJECTIVES[sli]):.2f}"
+
+    fs = a["fsync"]
+    over = sum(v["over_250ms_logged"] for v in fs["per_pod"].values())
+    bound = max((v["max_at_most_s_prometheus"] or 0) for v in fs["per_pod"].values())
+    return [
+        label,
+        ",".join(t.removeprefix("raft-cluster-") for t in a["target"].split(",")) if a["target"] else "-",
+        "-" if tp.get("seconds_to_restart") is None else f"{tp['seconds_to_restart']:.1f}",
+        "-" if nl is None else f"{nl['seconds_after_inject']:.2f}",
+        f"{len(lead['elections_won_during_load'])} / {lead['candidacies_after_inject']}",
+        f"{lead['leaderless_seconds_prometheus']:.0f}",
+        f"{c['failed_after_inject']} / {c['sent']} ({a['slo']['write_availability']['server_failed']:.0f})",
+        f"{lat['p99']:.0f} / {lat['max']:.0f}",
+        ", ".join(SLO_SHORT[k] for k in broken) or "held",
+        "; ".join(fired(n) for n in caused) or "none",
+        ", ".join(short_alert(n) for n in before) or "none",
+        f"{burn_rate('leader_availability')} / {burn_rate('write_availability')}",
+        f"{a['server']['max_term']:.0f}",
+        f"{over} / ≤{bound * 1000:.0f}ms",
+    ]
+
+
+SLO_SHORT = {"leader_availability": "leader", "write_availability": "writes", "write_latency": "latency"}
+TABLE_HEADER = [
+    "run", "target", "restart s", "1st election s", "won / candidacies", "leaderless s",
+    "failed / sent (server-counted)", "p99 / max ms", "SLO broken in window", "alerts fired after inject (delay)",
+    "already firing at inject", "6h burn at inject (leader / writes)", "term after",
+    "fsync >250ms / max",
+]
+
+
+def short_alert(name: str) -> str:
+    return name.removeprefix("Raft")
+
+
+def table(run_dirs: list[str]) -> str:
+    lines = ["| " + " | ".join(TABLE_HEADER) + " |", "|" + "---|" * len(TABLE_HEADER)]
+    for d in run_dirs:
+        a = load_json(os.path.join(d, "analysis.json"))
+        label = load_json(os.path.join(d, "meta.json")).get("label") or os.path.basename(d.rstrip("/"))
+        label = f"{a['scenario']} {label}"
+        lines.append("| " + " | ".join(table_row(a, label)) + " |")
+    return "\n".join(lines)
+
+
 def main() -> None:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -347,6 +413,7 @@ def main() -> None:
             s.add_argument("--at", type=float, action="append", required=True)
     sub.add_parser("analyze").add_argument("run_dir")
     sub.add_parser("brief").add_argument("analysis")
+    sub.add_parser("table").add_argument("run_dirs", nargs="+")
     args = p.parse_args()
     if args.cmd == "leader":
         pod, term = current_leader(args.prometheus.rstrip("/"))
@@ -359,6 +426,8 @@ def main() -> None:
     elif args.cmd == "analyze":
         json.dump(analyze(args.run_dir), sys.stdout, indent=2)
         print()
+    elif args.cmd == "table":
+        print(table(args.run_dirs))
     else:
         print(brief(load_json(args.analysis)))
 
