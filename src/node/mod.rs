@@ -46,6 +46,16 @@ pub struct Node {
     changes: watch::Sender<u64>,
 }
 
+/// Why the election timer was restarted (logged with the drawn timeout).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum TimerReset {
+    /// AppendEntries from the current leader.
+    Heartbeat,
+    VoteGranted,
+    Candidate,
+    Leader,
+}
+
 fn random_election_timeout() -> Duration {
     // Random timeout between 300-600ms
     Duration::from_millis(rand::thread_rng().gen_range(300..600))
@@ -261,7 +271,7 @@ impl Node {
         self.vote_state = Some(VoteState::new(self.id, self.nodes.clone()));
         self.replication_state = None;
         self.leader_id = None;
-        self.reset_election_timeout();
+        self.reset_election_timer(TimerReset::Candidate);
         self.notify_change();
         if self.vote_state.as_ref().is_some_and(|v| v.is_winner()) {
             // Single-node cluster.
@@ -271,7 +281,7 @@ impl Node {
 
     pub fn become_leader(&mut self) {
         self.role = Role::Leader;
-        self.reset_election_timeout();
+        self.reset_election_timer(TimerReset::Leader);
         self.vote_state = None;
         self.replication_state = Some(ReplicationState::new(&self.nodes, self.log.last_index()));
         self.leader_id = Some(self.id);
@@ -294,6 +304,22 @@ impl Node {
     /// Steps down. Clears the vote only when `term` is newer: resetting
     /// votedFor within the same term would let this node vote twice.
     pub fn become_follower(&mut self, term: Term) {
+        if self.role != Role::Follower || term > self.current_term {
+            // The election timer is not restarted here: what is left of it
+            // is how long this node waits before it can stand itself.
+            let remaining = self
+                .election_timeout
+                .saturating_sub(self.last_heartbeat.elapsed());
+            tracing::info!(
+                node_id = self.id,
+                from = ?self.role,
+                old_term = self.current_term,
+                term,
+                election_timeout_ms = self.election_timeout.as_millis() as u64,
+                timer_remaining_ms = remaining.as_millis() as u64,
+                "Stepping down to follower"
+            );
+        }
         if term > self.current_term {
             self.set_hard_state(term, None);
         }
@@ -318,10 +344,29 @@ impl Node {
     /// timeouts fell in the same 100ms tick time out together after every
     /// split vote: a 3-node test cluster with the leader stopped went 15s
     /// without a leader, both survivors starting a new term every 600ms.
+    ///
+    /// Every timeout that can start an election is logged: the draw on
+    /// becoming candidate or leader and on granting a vote, and for a
+    /// follower the last draw, when it expires (see `tick`). Draws on each
+    /// AppendEntries are not logged one by one: a follower makes ten a
+    /// second and each is replaced by the next.
     pub fn reset_election_timeout(&mut self) {
+        self.reset_election_timer(TimerReset::Heartbeat);
+    }
+
+    fn reset_election_timer(&mut self, reason: TimerReset) {
         self.last_heartbeat = Instant::now();
         if !self.fixed_election_timeout {
             self.election_timeout = random_election_timeout();
+        }
+        if reason != TimerReset::Heartbeat {
+            tracing::info!(
+                node_id = self.id,
+                term = self.current_term,
+                reason = ?reason,
+                election_timeout_ms = self.election_timeout.as_millis() as u64,
+                "Election timeout drawn"
+            );
         }
     }
 
@@ -331,6 +376,14 @@ impl Node {
             Role::Leader => {}
             Role::Follower | Role::Candidate => {
                 if self.election_timeout_expired() {
+                    tracing::info!(
+                        node_id = self.id,
+                        role = ?self.role,
+                        term = self.current_term,
+                        election_timeout_ms = self.election_timeout.as_millis() as u64,
+                        elapsed_ms = self.last_heartbeat.elapsed().as_millis() as u64,
+                        "Election timeout expired"
+                    );
                     self.become_candidate();
                 }
             }
@@ -374,7 +427,7 @@ impl Node {
         if can_vote && log_ok {
             // Persisted before the reply leaves this function.
             self.set_hard_state(self.current_term, Some(req.candidate_id));
-            self.reset_election_timeout();
+            self.reset_election_timer(TimerReset::VoteGranted);
             RequestVoteResponse {
                 term: self.current_term,
                 vote_granted: true,
@@ -629,6 +682,85 @@ mod tests {
         // The election no-op.
         assert_eq!(node.last_log_index(), 1);
         assert_eq!(node.log.get(1).unwrap().command, b"");
+    }
+
+    /// Runs `f` with this thread's log lines captured, and returns them.
+    fn capture_logs(f: impl FnOnce()) -> String {
+        #[derive(Clone, Default)]
+        struct Buf(std::sync::Arc<std::sync::Mutex<Vec<u8>>>);
+        impl std::io::Write for Buf {
+            fn write(&mut self, b: &[u8]) -> std::io::Result<usize> {
+                self.0.lock().unwrap().extend_from_slice(b);
+                Ok(b.len())
+            }
+            fn flush(&mut self) -> std::io::Result<()> {
+                Ok(())
+            }
+        }
+        let buf = Buf::default();
+        let out = buf.clone();
+        let subscriber = tracing_subscriber::fmt()
+            .with_ansi(false)
+            .with_writer(move || out.clone())
+            .finish();
+        tracing::subscriber::with_default(subscriber, f);
+        let bytes = buf.0.lock().unwrap().clone();
+        String::from_utf8(bytes).unwrap()
+    }
+
+    #[test]
+    fn election_timeouts_that_can_start_an_election_are_logged() {
+        let mut node = Node::new(1, vec![1, 2, 3]);
+        let mut drawn = Vec::new();
+        let logs = capture_logs(|| {
+            node.reset_election_timeout(); // heartbeat: not logged
+            node.become_candidate();
+            drawn.push(node.election_timeout.as_millis());
+            node.record_vote(2, node.current_term());
+            assert!(node.is_leader());
+            drawn.push(node.election_timeout.as_millis());
+            node.become_follower(node.current_term() + 1);
+        });
+        let drawn_lines: Vec<&str> = logs
+            .lines()
+            .filter(|l| l.contains("Election timeout drawn"))
+            .collect();
+        assert_eq!(drawn_lines.len(), 2, "{logs}");
+        assert!(drawn_lines[0].contains("reason=Candidate"), "{logs}");
+        assert!(drawn_lines[0].contains(&format!("election_timeout_ms={}", drawn[0])));
+        assert!(drawn_lines[1].contains("reason=Leader"), "{logs}");
+        assert!(drawn_lines[1].contains(&format!("election_timeout_ms={}", drawn[1])));
+
+        let step_down = logs
+            .lines()
+            .find(|l| l.contains("Stepping down to follower"))
+            .expect("step-down not logged");
+        assert!(step_down.contains("from=Leader"), "{step_down}");
+        // Just elected, so nearly the whole timeout is left.
+        let remaining: u128 = step_down
+            .split("timer_remaining_ms=")
+            .nth(1)
+            .and_then(|r| r.split_whitespace().next())
+            .unwrap()
+            .parse()
+            .unwrap();
+        assert!(remaining > 0 && remaining <= drawn[1], "{step_down}");
+    }
+
+    #[test]
+    fn an_expired_timer_is_logged_with_its_timeout() {
+        let mut node = Node::new_with_timeout(1, vec![1, 2, 3], Duration::from_millis(10));
+        std::thread::sleep(Duration::from_millis(15));
+        let logs = capture_logs(|| node.tick());
+        assert_eq!(node.role(), Role::Candidate);
+        let line = logs
+            .lines()
+            .find(|l| l.contains("Election timeout expired"))
+            .expect("expiry not logged");
+        assert!(
+            line.contains("role=Follower") && line.contains("election_timeout_ms=10"),
+            "{line}"
+        );
     }
 
     #[test]
