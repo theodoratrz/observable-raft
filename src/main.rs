@@ -262,7 +262,9 @@ pub fn spawn_node(config: NodeConfig) -> Result<RunningNode, Box<dyn std::error:
 ///
 /// Known limitation, kept on purpose until it has been measured (Phase 2):
 /// RPCs go to peers one at a time and have no deadline, so one slow or
-/// unreachable peer delays every other peer's heartbeat.
+/// unreachable peer delays every other peer's heartbeat. The pre-fix chaos
+/// runs measured this: during a 30s partition of one node, the other two
+/// went about 52s without a leader (results/chaos/*-partition-*-prefix-*).
 fn spawn_ticker(
     node: Arc<Mutex<node::Node>>,
     node_id: u64,
@@ -566,6 +568,46 @@ mod cluster_tests {
         assert!(after.last_log_index >= before.last_log_index);
         assert!(after.current_term >= before.current_term);
         cluster.wait_for_commit(follower, last_index).await;
+
+        cluster.stop_all().await;
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn peer_client_drops_its_channel_after_a_failure_and_reconnects() {
+        let mut cluster = TestCluster::start();
+        let config = cluster.config(1).clone();
+        let addr = format!("http://{}", config.bind_addr);
+        // A stale term: the peer answers but refuses the vote.
+        let vote = || crate::raft::RequestVote {
+            term: 0,
+            candidate_id: 99,
+            last_log_index: 0,
+            last_log_term: 0,
+        };
+        let mut peers = client::RaftClient::new();
+
+        async fn until_ok(
+            peers: &mut client::RaftClient,
+            addr: &str,
+            req: crate::raft::RequestVote,
+        ) {
+            let deadline = Instant::now() + Duration::from_secs(5);
+            while peers.request_vote(1, addr, req.clone()).await.is_err() {
+                assert!(Instant::now() < deadline, "peer never answered");
+                tokio::time::sleep(Duration::from_millis(20)).await;
+            }
+        }
+
+        until_ok(&mut peers, &addr, vote()).await;
+        assert!(peers.has_channel(1));
+
+        cluster.running.remove(&1).unwrap().stop().await;
+        assert!(peers.request_vote(1, &addr, vote()).await.is_err());
+        assert!(!peers.has_channel(1), "channel kept after a failed RPC");
+
+        cluster.running.insert(1, spawn_node(config).unwrap());
+        until_ok(&mut peers, &addr, vote()).await;
+        assert!(peers.has_channel(1));
 
         cluster.stop_all().await;
     }

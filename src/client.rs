@@ -5,6 +5,15 @@ use crate::raft::{
 use std::collections::HashMap;
 use tonic::transport::Channel;
 
+/// One gRPC channel per peer, created on first use.
+///
+/// After any failed RPC the peer's channel is dropped, and the next call
+/// connects a new one. The previous version kept the first channel forever.
+/// The chaos runs (results/chaos/*-prefix-*) showed that after a follower
+/// restarted, the leader's RPCs to it kept failing within about 1ms for
+/// tens of seconds. Hypothesis: the cached channel stays in tonic's
+/// reconnect backoff. Dropping the channel tests that hypothesis. Channel
+/// state changes are logged at info, so the runs show when they happen.
 pub struct RaftClient {
     clients: HashMap<u64, RaftServiceClient<Channel>>,
 }
@@ -22,11 +31,38 @@ impl RaftClient {
         addr: &str,
     ) -> Result<&mut RaftServiceClient<Channel>, Box<dyn std::error::Error>> {
         if let std::collections::hash_map::Entry::Vacant(e) = self.clients.entry(node_id) {
-            let channel = Channel::from_shared(addr.to_string())?.connect().await?;
+            let channel = match Channel::from_shared(addr.to_string())?.connect().await {
+                Ok(channel) => channel,
+                Err(err) => {
+                    // Not cached: the next call tries again. Debug only, as
+                    // this repeats every tick while the peer is down.
+                    tracing::debug!(peer = node_id, error = %err, "Peer channel connect failed");
+                    return Err(err.into());
+                }
+            };
+            tracing::info!(peer = node_id, "Peer channel connected");
             e.insert(RaftServiceClient::new(channel));
         }
 
         Ok(self.clients.get_mut(&node_id).unwrap())
+    }
+
+    /// Drops the peer's channel after a failed RPC.
+    fn drop_channel(&mut self, node_id: u64, rpc: &'static str, err: &tonic::Status) {
+        if self.clients.remove(&node_id).is_some() {
+            tracing::info!(
+                peer = node_id,
+                rpc,
+                code = ?err.code(),
+                error = %err.message(),
+                "Peer channel dropped after failure"
+            );
+        }
+    }
+
+    #[cfg(test)]
+    pub fn has_channel(&self, node_id: u64) -> bool {
+        self.clients.contains_key(&node_id)
     }
 
     pub async fn request_vote(
@@ -36,8 +72,13 @@ impl RaftClient {
         req: RequestVote,
     ) -> Result<RequestVoteResponse, Box<dyn std::error::Error>> {
         let client = self.get_or_connect(node_id, addr).await?;
-        let resp = client.request_vote_rpc(req).await?; // CHANGED
-        Ok(resp.into_inner())
+        match client.request_vote_rpc(req).await {
+            Ok(resp) => Ok(resp.into_inner()),
+            Err(err) => {
+                self.drop_channel(node_id, "request_vote", &err);
+                Err(err.into())
+            }
+        }
     }
 
     pub async fn append_entries(
@@ -47,7 +88,12 @@ impl RaftClient {
         req: AppendEntries,
     ) -> Result<AppendEntriesResponse, Box<dyn std::error::Error>> {
         let client = self.get_or_connect(node_id, addr).await?;
-        let resp = client.append_entries_rpc(req).await?; // CHANGED
-        Ok(resp.into_inner())
+        match client.append_entries_rpc(req).await {
+            Ok(resp) => Ok(resp.into_inner()),
+            Err(err) => {
+                self.drop_channel(node_id, "append_entries", &err);
+                Err(err.into())
+            }
+        }
     }
 }
