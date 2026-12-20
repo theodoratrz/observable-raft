@@ -74,3 +74,9 @@ the storms, then in the Fix D kill-follower runs:
 
 If elections still happen, or p99 stays well above that, this will be
 reported as an unexplained regression, not explained away.
+
+## Result sets and the code they ran
+
+| Set | Scenarios ×3 | Raft image in the cluster | Notes |
+|---|---|---|---|
+| fixC | partition-leader, slow-leader | d1a2ec5 | Fix C (960f7b1) plus election-timeout logging (d1a2ec5); the logging changes no behaviour |
