@@ -80,3 +80,35 @@ reported as an unexplained regression, not explained away.
 | Set | Scenarios ×3 | Raft image in the cluster | Notes |
 |---|---|---|---|
 | fixC | partition-leader, slow-leader | d1a2ec5 | Fix C (960f7b1) plus election-timeout logging (d1a2ec5); the logging changes no behaviour |
+
+## Fix C: partition-leader and slow-leader (set fixC)
+
+Fix C drops a peer's channel after 3 deadline expiries in a row and adds
+HTTP/2 keepalive. On Fix B, writes kept failing for about 22s after a
+partition of the leader healed (failures until 53s after a 30s fault),
+because the channels to the old leader stayed half-open. Three runs per scenario, 7,500 writes at 50/s, 30s fault.
+
+| Run | Failed writes | Failures from / to (s after inject) | Client impact | New leader at |
+|---|---|---|---|---|
+| partition-leader fixB-r1 | 2,615 | 0 to 53 | 54.0 s | 1.35 s |
+| partition-leader fixB-r2 | 2,644 | 0 to 53 | 53.7 s | 1.25 s |
+| partition-leader fixB-r3 | 2,627 | 0 to 53 | 53.9 s | 1.12 s |
+| partition-leader fixC-r1 | 1,503 | 0 to 30 | 30.9 s | 1.33 s |
+| partition-leader fixC-r2 | 1,503 | 0 to 30 | 30.9 s | 1.23 s |
+| partition-leader fixC-r3 | 1,502 | -1 to 30 | 30.2 s | 0.61 s |
+
+Failure times are from the load generator's per-second counts, so they
+are accurate to about a second (fixC-r3's inject fell just before a second
+boundary). The fault is healed at 30s.
+
+Measured: the failures after the heal are gone in all three Fix C runs, and
+the old leader steps down within a second of the heal. Not fixed: for the
+whole 30s partition the old leader keeps accepting writes it cannot commit
+(1,452 or 1,453 `server_timeout` and 50 `leadership_lost` per run), because
+it does not step down without a quorum and the client does not leave it on
+a timeout. That is Fix E.
+
+slow-leader (200ms delay on the leader's traffic) is unchanged from Fix B:
+0 failed writes and p99 600 or 601ms in all three runs, against 0 failed
+and 599 to 600ms on Fix B. No channel was dropped in these runs, so a slow
+but live peer is not reconnected.

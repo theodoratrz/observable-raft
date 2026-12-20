@@ -10,9 +10,9 @@ cluster), `alerts.json`, `burn.json`, `k8s-events.txt`, `pods-*.txt`,
 `load.env.json`, `fault.log`.
 
 Raw files (pod logs, per-request load events, Prometheus query results, port
-forward logs) are in one archive per batch of sets:
+forward logs) are in one archive per batch of sets (`raw-*.tar.xz`):
 
-    tar -xJf results/chaos/raw-prefix-hypothesis-fixA-fixB.tar.xz -C results/chaos
+    for a in results/chaos/raw-*.tar.xz; do tar -xJf "$a" -C results/chaos; done
 
 Rebuild a table from the saved analyses:
 
