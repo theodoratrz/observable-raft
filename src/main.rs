@@ -662,6 +662,71 @@ mod cluster_tests {
     }
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn peer_client_drops_its_channel_after_a_failure_and_reconnects() {
+        let mut cluster = TestCluster::start();
+        let config = cluster.config(1).clone();
+        let addr = format!("http://{}", config.bind_addr);
+        // A stale term: the peer answers but refuses the vote.
+        let vote = || crate::raft::RequestVote {
+            term: 0,
+            candidate_id: 99,
+            last_log_index: 0,
+            last_log_term: 0,
+        };
+        let mut peers = client::RaftClient::new();
+
+        async fn until_ok(
+            peers: &mut client::RaftClient,
+            addr: &str,
+            req: crate::raft::RequestVote,
+        ) {
+            let deadline = Instant::now() + Duration::from_secs(5);
+            while peers.request_vote(1, addr, req.clone()).await.is_err() {
+                assert!(Instant::now() < deadline, "peer never answered");
+                tokio::time::sleep(Duration::from_millis(20)).await;
+            }
+        }
+
+        until_ok(&mut peers, &addr, vote()).await;
+        assert!(peers.has_channel(1));
+
+        cluster.running.remove(&1).unwrap().stop().await;
+        assert!(peers.request_vote(1, &addr, vote()).await.is_err());
+        assert!(!peers.has_channel(1), "channel kept after a failed RPC");
+
+        cluster.running.insert(1, spawn_node(config).unwrap());
+        until_ok(&mut peers, &addr, vote()).await;
+        assert!(peers.has_channel(1));
+
+        cluster.stop_all().await;
+    }
+
+    /// A peer that never completes the connect is given up on after the
+    /// connect timeout, well inside the RPC deadline.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn connect_to_a_silent_address_times_out() {
+        // A listener with a full accept backlog that is never accepted from
+        // still completes the TCP handshake, so use an address that drops
+        // SYNs instead: a non-routable TEST-NET-1 address.
+        let mut peers = client::RaftClient::new();
+        let start = Instant::now();
+        let vote = crate::raft::RequestVote {
+            term: 0,
+            candidate_id: 99,
+            last_log_index: 0,
+            last_log_term: 0,
+        };
+        let result = peers.request_vote(1, "http://192.0.2.1:50051", vote).await;
+        assert!(result.is_err());
+        assert!(!peers.has_channel(1));
+        assert!(
+            start.elapsed() < Duration::from_secs(1),
+            "took {:?}",
+            start.elapsed()
+        );
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
     async fn new_leader_is_elected_after_leader_stops() {
         let mut cluster = TestCluster::start();
         let old_leader = cluster.wait_for_leader().await;
