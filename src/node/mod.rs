@@ -31,6 +31,9 @@ pub struct Node {
     commit_index: u64,
     last_heartbeat: Instant,
     election_timeout: Duration,
+    /// Set by new_with_timeout (tests). Otherwise every reset of the
+    /// election timer draws a new random timeout (Raft §5.2).
+    fixed_election_timeout: bool,
     log: Log,
     vote_state: Option<VoteState>,
     nodes: Vec<NodeId>,
@@ -72,12 +75,12 @@ fn fsync_observer(id: NodeId, histogram: prometheus::HistogramVec) -> SyncObserv
 impl Node {
     /// A node whose state lives only in memory.
     pub fn new(id: NodeId, nodes: Vec<NodeId>) -> Self {
-        Self::build(id, nodes, random_election_timeout(), Log::new(), None)
+        Self::build(id, nodes, None, Log::new(), None)
     }
 
     #[allow(dead_code)]
     pub fn new_with_timeout(id: NodeId, nodes: Vec<NodeId>, election_timeout: Duration) -> Self {
-        Self::build(id, nodes, election_timeout, Log::new(), None)
+        Self::build(id, nodes, Some(election_timeout), Log::new(), None)
     }
 
     /// A node whose term, vote and log are persisted in `dir`. Restores
@@ -93,7 +96,7 @@ impl Node {
             dir = %dir.display(),
             "Restored persistent Raft state"
         );
-        let mut node = Self::build(id, nodes, random_election_timeout(), log, Some(meta));
+        let mut node = Self::build(id, nodes, None, log, Some(meta));
         node.current_term = hard_state.term;
         node.voted_for = hard_state.voted_for;
         Ok(node)
@@ -102,7 +105,7 @@ impl Node {
     fn build(
         id: NodeId,
         nodes: Vec<NodeId>,
-        election_timeout: Duration,
+        fixed_election_timeout: Option<Duration>,
         mut log: Log,
         mut meta: Option<MetaFile>,
     ) -> Self {
@@ -122,7 +125,8 @@ impl Node {
             voted_for: None,
             commit_index: 0,
             last_heartbeat: Instant::now(),
-            election_timeout,
+            election_timeout: fixed_election_timeout.unwrap_or_else(random_election_timeout),
+            fixed_election_timeout: fixed_election_timeout.is_some(),
             log,
             vote_state: None,
             nodes,
@@ -309,8 +313,16 @@ impl Node {
         self.last_heartbeat.elapsed() >= self.election_timeout
     }
 
+    /// Restarts the election timer with a new random timeout. Drawing the
+    /// timeout once per node, as the first version did, let two nodes whose
+    /// timeouts fell in the same 100ms tick time out together after every
+    /// split vote: a 3-node test cluster with the leader stopped went 15s
+    /// without a leader, both survivors starting a new term every 600ms.
     pub fn reset_election_timeout(&mut self) {
         self.last_heartbeat = Instant::now();
+        if !self.fixed_election_timeout {
+            self.election_timeout = random_election_timeout();
+        }
     }
 
     // Main tick loop
@@ -617,6 +629,22 @@ mod tests {
         // The election no-op.
         assert_eq!(node.last_log_index(), 1);
         assert_eq!(node.log.get(1).unwrap().command, b"");
+    }
+
+    #[test]
+    fn every_election_timer_reset_draws_a_new_random_timeout() {
+        let mut node = Node::new(1, vec![1, 2, 3]);
+        let mut seen = std::collections::HashSet::new();
+        for _ in 0..50 {
+            node.reset_election_timeout();
+            assert!((300..600).contains(&node.election_timeout.as_millis()));
+            seen.insert(node.election_timeout);
+        }
+        assert!(seen.len() > 1, "timeout never changed");
+
+        let mut fixed = Node::new_with_timeout(1, vec![1, 2, 3], Duration::from_millis(10));
+        fixed.reset_election_timeout();
+        assert_eq!(fixed.election_timeout, Duration::from_millis(10));
     }
 
     #[test]
