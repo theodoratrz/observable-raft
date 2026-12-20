@@ -56,10 +56,22 @@ enum TimerReset {
     Leader,
 }
 
+const ELECTION_TIMEOUT_MIN_MS: u64 = 300;
+const ELECTION_TIMEOUT_MAX_MS: u64 = 600;
+
 fn random_election_timeout() -> Duration {
-    // Random timeout between 300-600ms
-    Duration::from_millis(rand::thread_rng().gen_range(300..600))
+    Duration::from_millis(
+        rand::thread_rng().gen_range(ELECTION_TIMEOUT_MIN_MS..ELECTION_TIMEOUT_MAX_MS),
+    )
 }
+
+/// Check-quorum (Raft thesis §6.2): a leader that has not heard from a
+/// majority within this window steps down, so clients stop waiting on it.
+/// It is the longest election timeout, not the leader's own random draw: by
+/// then any follower cut off from it has stood for election, and a shorter
+/// window would make a leader with a slow but working link (200ms each way
+/// in the slow-leader scenario) step down for nothing.
+const CHECK_QUORUM_WINDOW: Duration = Duration::from_millis(ELECTION_TIMEOUT_MAX_MS);
 
 /// fsyncs slower than this are also logged with their exact duration
 /// (the histogram only says which bucket they fell in).
@@ -373,7 +385,7 @@ impl Node {
     // Main tick loop
     pub fn tick(&mut self) {
         match self.role {
-            Role::Leader => {}
+            Role::Leader => self.check_quorum(),
             Role::Follower | Role::Candidate => {
                 if self.election_timeout_expired() {
                     tracing::info!(
@@ -388,6 +400,47 @@ impl Node {
                 }
             }
         }
+    }
+
+    fn check_quorum_window(&self) -> Duration {
+        if self.fixed_election_timeout {
+            self.election_timeout
+        } else {
+            CHECK_QUORUM_WINDOW
+        }
+    }
+
+    /// Leader: steps down (same term) if fewer than a majority, itself
+    /// included, answered an AppendEntries within the check-quorum window.
+    /// Pending proposals then fail with leadership lost at once instead of
+    /// timing out, and the node answers NOT_LEADER with no leader known.
+    fn check_quorum(&mut self) {
+        let window = self.check_quorum_window();
+        let Some(repl) = &self.replication_state else {
+            return;
+        };
+        let heard = self
+            .nodes
+            .iter()
+            .enumerate()
+            .filter(|(i, id)| **id == self.id || repl.heard_within(*i, window))
+            .count();
+        let majority = self.nodes.len() / 2 + 1;
+        if heard >= majority {
+            return;
+        }
+        tracing::warn!(
+            node_id = self.id,
+            term = self.current_term,
+            heard,
+            majority,
+            window_ms = window.as_millis() as u64,
+            "Check-quorum: no majority heard, stepping down"
+        );
+        if let Some(metrics) = &self.metrics {
+            metrics.check_quorum_step_downs.inc();
+        }
+        self.become_follower(self.current_term);
     }
 
     // Client writes
@@ -522,6 +575,11 @@ impl Node {
         }
         if !self.is_leader() || req.term != self.current_term {
             return; // stale reply from an earlier term
+        }
+        if let Some(repl) = &mut self.replication_state {
+            if let Some(idx) = repl.get_node_index(follower_id, &self.nodes) {
+                repl.heard_from(idx);
+            }
         }
         if resp.success {
             let matched = req.prev_log_index + req.entries.len() as u64;
@@ -1088,6 +1146,104 @@ mod tests {
         leader.handle_append_entries_response(2, &req, &resp);
         assert_eq!(leader.role(), Role::Follower);
         assert_eq!(leader.current_term(), 9);
+    }
+
+    /// Leader in term 1 of a 3-node cluster with a fixed 200ms election
+    /// timeout, which is also its check-quorum window.
+    fn leader_with_window() -> Node {
+        let mut node = Node::new_with_timeout(1, vec![1, 2, 3], Duration::from_millis(200));
+        node.become_candidate();
+        node.become_leader();
+        node
+    }
+
+    fn answer(leader: &mut Node, follower: NodeId, success: bool) {
+        let req = leader.build_append_entries_for(follower).unwrap();
+        let resp = AppendEntriesResponse {
+            term: leader.current_term(),
+            success,
+            last_log_index: if success { leader.log.last_index() } else { 0 },
+        };
+        leader.handle_append_entries_response(follower, &req, &resp);
+    }
+
+    #[test]
+    fn check_quorum_steps_down_a_leader_that_hears_no_majority() {
+        let mut leader = leader_with_window();
+        leader.tick();
+        assert!(leader.is_leader(), "a new leader gets one full window");
+
+        sleep(Duration::from_millis(250));
+        leader.tick();
+        assert_eq!(leader.role(), Role::Follower);
+        assert_eq!(leader.current_term(), 1, "stepping down keeps the term");
+        assert_eq!(leader.leader_id, None);
+        assert!(leader.propose(b"w".to_vec()).is_none());
+    }
+
+    #[test]
+    fn check_quorum_keeps_a_leader_that_hears_one_follower_of_two() {
+        let mut leader = leader_with_window();
+        for _ in 0..4 {
+            sleep(Duration::from_millis(80));
+            answer(&mut leader, 2, true);
+            leader.tick();
+            assert!(leader.is_leader());
+        }
+    }
+
+    #[test]
+    fn check_quorum_counts_a_rejected_append_as_heard() {
+        // A follower that rejects for a log mismatch is still reachable.
+        let mut leader = leader_with_window();
+        for _ in 0..4 {
+            sleep(Duration::from_millis(80));
+            answer(&mut leader, 3, false);
+            leader.tick();
+            assert!(leader.is_leader());
+        }
+    }
+
+    #[test]
+    fn check_quorum_ignores_replies_to_an_earlier_term() {
+        let mut leader = leader_with_window();
+        let old_req = leader.build_append_entries_for(2).unwrap();
+        leader.become_follower(2);
+        leader.become_candidate(); // term 3
+        leader.become_leader();
+        sleep(Duration::from_millis(250));
+        let resp = AppendEntriesResponse {
+            term: 3,
+            success: true,
+            last_log_index: 1,
+        };
+        leader.handle_append_entries_response(2, &old_req, &resp);
+        leader.tick();
+        assert_eq!(leader.role(), Role::Follower);
+    }
+
+    #[test]
+    fn check_quorum_never_steps_down_a_single_node() {
+        let mut node = Node::new_with_timeout(1, vec![1], Duration::from_millis(20));
+        node.become_candidate();
+        assert!(node.is_leader());
+        sleep(Duration::from_millis(30));
+        node.tick();
+        assert!(node.is_leader());
+    }
+
+    #[test]
+    fn check_quorum_window_is_the_longest_election_timeout() {
+        let mut leader = leader();
+        sleep(Duration::from_millis(ELECTION_TIMEOUT_MAX_MS - 150));
+        leader.tick();
+        assert!(
+            leader.is_leader(),
+            "450ms without replies is within the window"
+        );
+        sleep(Duration::from_millis(200));
+        leader.tick();
+        assert_eq!(leader.role(), Role::Follower);
     }
 
     #[test]

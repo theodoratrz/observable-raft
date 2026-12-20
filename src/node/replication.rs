@@ -1,4 +1,5 @@
 use crate::types::*;
+use std::time::{Duration, Instant};
 
 /// Leader-side bookkeeping per node (indexed by position in the node list;
 /// the leader's own slot is unused).
@@ -6,6 +7,10 @@ use crate::types::*;
 pub struct ReplicationState {
     pub next_index: Vec<u64>,
     pub match_index: Vec<u64>,
+    /// When each follower last answered an AppendEntries of this term,
+    /// accepted or not (check-quorum). Starts at the election, so a new
+    /// leader gets one full window before it can step down.
+    pub last_heard: Vec<Instant>,
 }
 
 impl ReplicationState {
@@ -13,6 +18,7 @@ impl ReplicationState {
         Self {
             next_index: vec![last_log_index + 1; nodes.len()],
             match_index: vec![0; nodes.len()],
+            last_heard: vec![Instant::now(); nodes.len()],
         }
     }
 
@@ -44,6 +50,18 @@ impl ReplicationState {
         // disk, its log really is shorter than match_index, and the leader
         // must be able to walk back to it.
         self.next_index[node_idx] = next.max(1);
+    }
+
+    pub fn heard_from(&mut self, node_idx: usize) {
+        if let Some(t) = self.last_heard.get_mut(node_idx) {
+            *t = Instant::now();
+        }
+    }
+
+    pub fn heard_within(&self, node_idx: usize, window: Duration) -> bool {
+        self.last_heard
+            .get(node_idx)
+            .is_some_and(|t| t.elapsed() < window)
     }
 
     pub fn next_index_for(&self, node_idx: usize) -> u64 {

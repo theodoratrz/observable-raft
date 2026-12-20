@@ -20,6 +20,7 @@ const FSYNC_BUCKETS: &[f64] = &[
 #[derive(Clone, Debug)]
 pub struct RaftMetrics {
     pub elections_won: IntCounter,
+    pub check_quorum_step_downs: IntCounter,
     pub votes_received: IntCounter,
     /// Successful AppendEntries round trips (heartbeats and entry batches).
     pub heartbeats_sent: IntCounter,
@@ -45,6 +46,10 @@ impl RaftMetrics {
         let registry = Registry::new();
 
         let elections_won = IntCounter::new("raft_elections_won", "Number of elections won")?;
+        let check_quorum_step_downs = IntCounter::new(
+            "raft_check_quorum_step_downs",
+            "Times this node stepped down as leader for not hearing from a majority",
+        )?;
         let votes_received = IntCounter::new("raft_votes_received", "Number of votes received")?;
         let heartbeats_sent = IntCounter::new(
             "raft_heartbeats_sent",
@@ -109,6 +114,7 @@ impl RaftMetrics {
         )?;
 
         registry.register(Box::new(elections_won.clone()))?;
+        registry.register(Box::new(check_quorum_step_downs.clone()))?;
         registry.register(Box::new(votes_received.clone()))?;
         registry.register(Box::new(heartbeats_sent.clone()))?;
         registry.register(Box::new(current_term.clone()))?;
@@ -135,6 +141,7 @@ impl RaftMetrics {
 
         Ok(Self {
             elections_won,
+            check_quorum_step_downs,
             votes_received,
             heartbeats_sent,
             current_term,
