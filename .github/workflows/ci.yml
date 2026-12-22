@@ -90,6 +90,25 @@ jobs:
       - name: chaos analysis tests
         run: python -m unittest -v scripts/test_chaos_analyze.py scripts/test_prom_window.py scripts/test_k8s_manifests.py
 
+  agent:
+    name: diagnosis agent
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: install the pinned SDK
+        run: pip install -r agent/requirements.txt
+      - name: runbook copy is current and clean
+        run: python -m agent.build_runbooks --check
+      - name: byte-compile
+        run: python -m compileall -q agent
+      - name: agent tests (no network, no API key)
+        run: python -m unittest discover -v -s agent/tests -t .
+      - name: no key-shaped strings in tracked files
+        run: git ls-files -z | xargs -0 python -m agent.redact scan
+
   monitoring:
     name: prometheus rules · alertmanager · dashboards
     runs-on: ubuntu-latest
