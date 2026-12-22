@@ -10,8 +10,8 @@ is the trigger (a health-check request, or an Alertmanager payload with
 ServiceAccount is exactly read-only and that its kubeconfig authenticates
 as that account; it refuses to run otherwise.
 
---offline-smoke replaces the model with a fixed script (two tool calls,
-then "unknown") to test the plumbing against the live cluster without an
+--offline-smoke replaces the model with a fixed script (one call to every
+tool, logs of every pod, then "unknown") to test the plumbing against the live cluster without an
 API key or any spend. Its output is marked model "offline-smoke".
 """
 
@@ -58,17 +58,28 @@ class OfflineSmokeClient:
         u = {"input_tokens": 0, "cache_creation_input_tokens": 0,
              "cache_read_input_tokens": 0, "output_tokens": 0}
         if self.turn == 1:
-            content = [
-                {"type": "tool_use", "id": "s1", "name": "list_pods", "input": {}},
-                {"type": "tool_use", "id": "s2", "name": "prometheus_query",
-                 "input": {"query": 'up{job="raft"}'}},
-                {"type": "tool_use", "id": "s3", "name": "list_events",
-                 "input": {"since_seconds": 900}},
+            # Everything the tools can show: every pod's logs (current and
+            # previous container), events, pod status, and Prometheus series.
+            calls = [("list_pods", {}), ("list_events", {"since_seconds": 3600})]
+            for pod in ("raft-cluster-0", "raft-cluster-1", "raft-cluster-2"):
+                calls.append(("get_pod_logs", {"pod": pod, "since_seconds": 900,
+                                               "max_lines": 300}))
+                calls.append(("get_pod_logs", {"pod": pod, "since_seconds": 3600,
+                                               "previous": True, "max_lines": 300}))
+            calls += [
+                ("prometheus_query", {"query": 'ALERTS'}),
+                ("prometheus_query", {"query": 'group by (__name__, job, instance) '
+                                               '({__name__=~".+"})'}),
+                ("prometheus_query", {"query": 'count by (__name__) ({__name__=~".+"})'}),
+                ("prometheus_query_range", {"query": 'raft_current_term',
+                                            "lookback_minutes": 15, "step_seconds": 15}),
             ]
+            content = [{"type": "tool_use", "id": f"s{i}", "name": n, "input": a}
+                       for i, (n, a) in enumerate(calls)]
             return NS(content=content, stop_reason="tool_use", usage=u, model="offline-smoke")
         d = {"cause_id": "unknown", "nodes": [], "summary": "offline smoke test, no model",
              "evidence": [], "confidence": "low", "suggested_human_actions": []}
-        return NS(content=[{"type": "tool_use", "id": "s4", "name": "submit_diagnosis",
+        return NS(content=[{"type": "tool_use", "id": "submit", "name": "submit_diagnosis",
                             "input": d}], stop_reason="tool_use", usage=u, model="offline-smoke")
 
 
@@ -121,6 +132,7 @@ def diagnose(args):
         result["trigger"] = {"kind": "alert" if args.alert_file else "drill", "at": now,
                              "text": trigger}
         result["identity"] = user
+        result["fallbacks_requested"] = not args.no_fallbacks
         with open(os.path.join(args.out, "run.json"), "w") as f:
             json.dump(redactor.redact(result), f, indent=2, default=str)
     finally:

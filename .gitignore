@@ -33,3 +33,4 @@ results/chaos/*-smoke/
 
 # Phase 3 agent
 agent/.venv/
+results/agent/*-smoke/

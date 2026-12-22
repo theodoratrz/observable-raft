@@ -18,7 +18,12 @@ Before every run the harness waits until the cluster is quiet (all three
 nodes up, a leader, no term change and no firing alert in the last 10
 minutes) and refuses to start with iCloud-evicted files in the repository.
 A suite stops before a run if the spend so far plus one more run's cap
-would pass --suite-cap.
+would pass --suite-cap. Runs use --no-fallbacks unless --fallbacks is
+given, so every request is answered by the model under test.
+
+--offline-smoke runs the scripted stand-in instead of the model, during
+the fault and again after the chaos run ends (in <run>/after/), to check
+that nothing the tools return reveals how the fault was injected.
 
 Writes results/agent/<UTC stamp>-<scenario|control>-<label>/:
   run.json, transcript.jsonl   the agent's result and transcript (redacted)
@@ -108,10 +113,20 @@ def alerts_fired(prom, start, end):
             "detail": [{"alertname": a, "severity": s} for a, s in rows]}
 
 
+# Evaluation setting: no server-side refusal fallback, so every request in
+# every run is answered by the one model under test. A refusal ends the run
+# (outcome "refusal", scored no_answer). --fallbacks turns it back on.
+OPTIONS = {"fallbacks": False, "offline_smoke": False}
+
+
 def run_agent_process(out_dir, prom, model, effort):
     env = dict(os.environ)  # the agent needs ANTHROPIC_API_KEY; chaos.sh never gets it
     cmd = [sys.executable, "-m", "agent.cli", "diagnose", "--out", out_dir, "--prom-url", prom,
            "--model", model, "--effort", effort]
+    if not OPTIONS["fallbacks"]:
+        cmd.append("--no-fallbacks")
+    if OPTIONS["offline_smoke"]:
+        cmd.append("--offline-smoke")
     with open(os.path.join(out_dir, "agent.out"), "w") as f:
         return subprocess.run(cmd, cwd=ROOT, env=env, stdout=f, stderr=subprocess.STDOUT).returncode
 
@@ -179,6 +194,12 @@ def drill(scenario, label, prom, model, effort, trigger_after, log=print):
         started = time.time()
         rc = run_agent_process(out, prom, model, effort)
         chaos_rc = chaos.wait()
+    if OPTIONS["offline_smoke"]:
+        # Leak check: read everything again after the fault has healed and
+        # chaos.sh has collected its run, as a slow real run would.
+        after = os.path.join(out, "after")
+        os.makedirs(after)
+        run_agent_process(after, prom, model, effort)
     meta_path = os.path.join(chaos_dir, "meta.json")
     meta = json.load(open(meta_path)) if os.path.exists(meta_path) else {}
     fault = {"scenario": scenario, "label": label, "target": meta.get("target", ""),
@@ -221,6 +242,10 @@ def main(argv=None):
     ap = argparse.ArgumentParser(prog="python3 -m agent.harness")
     ap.add_argument("--model", default=DEFAULT_MODEL)
     ap.add_argument("--effort", default="high")
+    ap.add_argument("--fallbacks", action="store_true",
+                    help="send the server-side refusal fallback (off in the evaluation)")
+    ap.add_argument("--offline-smoke", action="store_true",
+                    help="scripted stand-in for the model (leak checks; no key, no spend)")
     sub = ap.add_subparsers(dest="cmd", required=True)
     c = sub.add_parser("control")
     c.add_argument("--label", required=True)
@@ -238,8 +263,10 @@ def main(argv=None):
     s.add_argument("--suite-cap", type=float, default=30.0,
                    help="stop before a run that could take the suite's spend past this")
     args = ap.parse_args(argv)
+    OPTIONS["fallbacks"] = args.fallbacks
+    OPTIONS["offline_smoke"] = args.offline_smoke
 
-    if not os.environ.get("ANTHROPIC_API_KEY"):
+    if not args.offline_smoke and not os.environ.get("ANTHROPIC_API_KEY"):
         print("ANTHROPIC_API_KEY is not set. Set it in your own shell and run again.",
               file=sys.stderr)
         return 2

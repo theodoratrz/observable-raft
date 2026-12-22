@@ -81,5 +81,50 @@ class SeparationTest(unittest.TestCase):
         self.assertEqual(loop.MAX_TOOL_CALLS, 20)
 
 
+
+class EvaluationSettingsTest(unittest.TestCase):
+    def capture(self, **opts):
+        cmds = []
+        with mock.patch.dict(harness.OPTIONS, opts), \
+                mock.patch("subprocess.run", lambda cmd, **kw: cmds.append(cmd) or
+                           mock.Mock(returncode=0)), \
+                mock.patch("builtins.open", mock.mock_open()):
+            harness.run_agent_process("/tmp/x", "http://127.0.0.1:1", "claude-opus-5-5", "high")
+        return cmds[0]
+
+    def test_runs_use_no_fallbacks_by_default(self):
+        cmd = self.capture()
+        self.assertIn("--no-fallbacks", cmd)
+        self.assertNotIn("--offline-smoke", cmd)
+
+    def test_fallbacks_only_when_asked(self):
+        self.assertNotIn("--no-fallbacks", self.capture(fallbacks=True))
+
+    def test_offline_smoke_is_passed_through(self):
+        self.assertIn("--offline-smoke", self.capture(offline_smoke=True))
+
+
+class LeakCheckTest(unittest.TestCase):
+    def test_finds_injection_words_in_tool_output_only(self):
+        import json
+        import tempfile
+        from agent import leakcheck
+        with tempfile.TemporaryDirectory() as d:
+            with open(os.path.join(d, "transcript.jsonl"), "w") as f:
+                for rec in [
+                    {"kind": "start", "trigger": "partition-leader iptables"},  # not tool output
+                    {"kind": "tool", "name": "list_pods", "input": {}, "output": "all fine"},
+                    {"kind": "tool", "name": "list_events", "input": {},
+                     "output": "Created container chaos-1 image nicolaka/netshoot"},
+                    {"kind": "tool", "name": "get_pod_logs", "input": {},
+                     "output": "tc qdisc add dev eth0 root netem delay 200ms"},
+                ]:
+                    f.write(json.dumps(rec) + "\n")
+            hits = leakcheck.check(os.path.join(d, "transcript.jsonl"))
+            self.assertEqual(sorted(h["match"].lower() for h in hits),
+                             ["chaos", "netem", "netshoot", "tc"])
+            self.assertEqual(leakcheck.main([d]), 1)
+
+
 if __name__ == "__main__":
     unittest.main()
