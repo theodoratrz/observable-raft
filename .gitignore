@@ -30,3 +30,6 @@ results/chaos/*/pf-*.log
 results/chaos/*/run-load.out
 # Smoke runs against the cluster before the measured sets: kept locally only.
 results/chaos/*-smoke/
+
+# Phase 3 agent
+agent/.venv/

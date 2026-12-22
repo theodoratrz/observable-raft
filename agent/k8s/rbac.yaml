@@ -1,0 +1,39 @@
+# Read-only identity for the diagnosis agent (Phase 3).
+#
+# The agent may read pods, pod logs and events in raft-system, and nothing
+# else: no exec, no port-forward, no secrets, no writes of any kind, no
+# access to other namespaces or cluster-scoped objects. A human acts on its
+# output. agent/rbac_check.py verifies these rights before every agent run
+# and refuses to start if the account can do more.
+#
+#   kubectl apply -f agent/k8s/rbac.yaml
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: raft-diagnoser
+  namespace: raft-system
+automountServiceAccountToken: false
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: raft-diagnoser-read
+  namespace: raft-system
+rules:
+  - apiGroups: [""]
+    resources: ["pods", "pods/log", "events"]
+    verbs: ["get", "list"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: raft-diagnoser-read
+  namespace: raft-system
+subjects:
+  - kind: ServiceAccount
+    name: raft-diagnoser
+    namespace: raft-system
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: raft-diagnoser-read
