@@ -210,7 +210,8 @@ class Tools:
         if args[0] not in ("get", "logs"):
             raise AssertionError(f"kubectl verb not allowed: {args[0]}")
         argv = ["kubectl", "--kubeconfig", self.kubeconfig, "-n", NAMESPACE, *args]
-        self.calls.append(("kubectl", argv))
+        self.calls.append(("kubectl", ["<sa-kubeconfig>" if a == self.kubeconfig else a
+                                       for a in argv]))
         rc, out = self.run(argv)
         if rc != 0:
             raise ToolInputError(f"kubectl failed: {out.strip()[:500]}")
