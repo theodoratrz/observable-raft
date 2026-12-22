@@ -19,9 +19,13 @@ jobs:
       - name: Install protobuf compiler
         run: sudo apt-get update && sudo apt-get install -y protobuf-compiler
 
+      # Pinned to the version in the Dockerfile and used locally. Unpinned
+      # `stable` moved to 1.100, whose clippy rejects tonic-generated code
+      # (clippy::result_large_err), so CI broke without a code change.
       - name: Install Rust toolchain
-        uses: dtolnay/rust-toolchain@stable
+        uses: dtolnay/rust-toolchain@master
         with:
+          toolchain: 1.93.1
           components: rustfmt, clippy
 
       - name: Cache cargo build
