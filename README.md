@@ -432,8 +432,8 @@ access is what limits the damage if a log line ever steers it.
 
 **Status:** built and unit-tested (no network, no key). Its tools have been
 run live against the cluster through an offline stand-in for the model.
-**No evaluation with a real model has run yet**, so there are no accuracy
-numbers. Design, access, scoring, prices and commands:
+**The evaluation has not run**, so there are no accuracy numbers, and **the
+Alertmanager receiver is not connected** to Alertmanager. Design, access, scoring, prices and commands:
 [docs/agent.md](docs/agent.md).
 
 ## Layout

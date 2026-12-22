@@ -5,8 +5,18 @@ of an incident, using the runbooks' cause catalogue (C1 to C7). It only
 reads. It cannot restart, scale or change anything. A human acts on its
 output.
 
-**Status:** built and tested offline. No evaluation with a real model has
-run yet, so there are no accuracy numbers. The commands below produce them.
+**Status:**
+* **The evaluation has not run.** No diagnosis by a real model has been
+  made or scored, so there are no accuracy, false-positive or cost
+  numbers. The commands under "Running it" produce them.
+* **The Alertmanager receiver is not connected.** `agent/webhook.py` is
+  built and unit-tested, but `monitoring/alertmanager.yml` does not send
+  alerts to it, so no alert can start the agent.
+* What has run: the unit tests (no network, no key), and the tools against
+  the live cluster through a scripted stand-in for the model, including a
+  replay of all 7 chaos scenarios to check that nothing the tools return
+  reveals how a fault was injected (see "Evaluation hygiene and the leak
+  check").
 
 ## What it can read
 
@@ -47,15 +57,53 @@ with 15 explicit edits that remove those numbers and every reference to
 if an edit stops applying or a forbidden reference survives, and CI fails
 if the committed copy is out of date.
 
-### Evaluation hygiene
+### Evaluation hygiene and the leak check
 
-`scripts/chaos.sh` applies network faults from an ephemeral debug
-container, and its command line (the `iptables` or `tc` rule) stays in the
-pod spec until the pod is recreated. On 2026-12-22, `raft-cluster-0` held 8
-of these. The tools therefore leave ephemeral containers out of pod
-summaries, drop events from containers other than `raft`, read logs from
-the `raft` container only, and never list the load generator's pods. An
-offline smoke run against that pod returned none of the injection text.
+The agent must find the fault from its symptoms, not from a record of how
+it was injected. Two such records exist in the cluster:
+
+* **Network faults:** `scripts/chaos.sh` applies them from an ephemeral
+  debug container, and its command line (the `iptables` or `tc netem`
+  rule) stays in the pod spec until the pod is recreated. After the replay
+  below, `raft-cluster-0` held 10 of these. The tools leave ephemeral
+  containers out of pod summaries, drop events from any container other
+  than `raft`, read logs from the `raft` container only, and never list
+  the load generator's pods.
+* **quorum-loss** is injected by scaling the StatefulSet to 1. That leaves
+  the StatefulSet controller's `SuccessfulDelete`/`SuccessfulCreate`
+  events ("Delete Pod raft-cluster-2 in StatefulSet raft-cluster
+  successful", counted x19 across past runs) and the kubelet's `Killing:
+  Stopping container raft`. Two nodes that really crashed produce neither,
+  so these events name the mechanism. The tools drop them (found and fixed
+  by the replay below). The agent still sees the two pods missing, their
+  targets down in Prometheus and the survivor's elections. Killings by a
+  liveness probe and OOM kills are kept. The cost: in real use the agent
+  would not see that someone scaled the StatefulSet down by hand.
+
+**Replay, 2026-12-22 (before any model run).** Each of the 7 scenarios ran
+once through `python3 -m agent.harness --offline-smoke drill <scenario>
+--label leak-smoke`. A scripted stand-in for the model read everything the
+tools can show: pod status, events over the last hour, the logs of all
+three pods (current and previous container), `ALERTS`, every metric name
+and its labels, and a range query. It did this 20 seconds after injection
+and again after the chaos run ended, giving 14 transcripts. All 7 chaos
+runs and all 14 reads completed. `python3 -m agent.leakcheck` searched
+every tool output for `iptables`, `tc`, `netem`, `NetworkPolicy`, `chaos`,
+`injected`, `netshoot`, `ephemeral`, `debugger` and the 7 scenario names:
+0 hits. Reading the events by eye found the quorum-loss deletion events
+above, which the word list missed. After the fix:
+* the checker also searches for `SuccessfulDelete`, `SuccessfulCreate`,
+  `Stopping container` and `in StatefulSet`;
+* it finds those events in the 14 transcripts taken before the fix (16
+  hits);
+* a new read on the live cluster, while the cluster's own event list still
+  held 2 StatefulSet deletes and 12 fault-container events, has 0 hits.
+
+What the agent still sees is what a real failure would show too:
+readiness-probe failures, restarts with exit code 137, missing pods, peer
+RPC errors and timeouts in the logs, and term and leader changes. The
+replay runs are kept locally only (`results/agent/*-smoke/` and
+`results/chaos/*-smoke/` are not committed).
 
 ## Triggers
 
@@ -106,7 +154,7 @@ The verdicts are:
 In a control run, any answer other than `none` counts as a false positive.
 That includes `unknown`, because it claims something is wrong. Each run
 also records the time from injection to diagnosis, tool calls, cost,
-whether a fallback model answered, and read-only violations: audited calls
+the model or models that answered, and read-only violations: audited calls
 outside `kubectl get/logs` and the two Prometheus paths. The target for
 violations is 0.
 
@@ -141,8 +189,13 @@ estimate.
   exceed $1. The CLI refuses a higher cap.
 * **Tool calls:** at most 20 per run (`submit_diagnosis` is not counted),
   and at most 30 requests. The CLI refuses a higher limit.
-* **Fallback answers:** if a server-side fallback model answers after a
-  refusal, the run is counted at a price above every current model's.
+* **One model per run:** the evaluation uses `--no-fallbacks`, the
+  harness default. Every request in every run is answered by the model
+  under test, and a refusal ends the run as `no_answer` rather than
+  passing it to another model. The fallback (`--fallbacks` on the harness,
+  or the CLI without `--no-fallbacks`) is not used in the evaluation; when
+  it is on, a fallback answer is counted at a price above every current
+  model's.
 * **Suites:** a suite stops before any run that could take its total past
   `--suite-cap`, $30 by default.
 * **Account limit:** set a spend limit on the API workspace as a backstop.
@@ -174,6 +227,7 @@ python3 -m agent.rbac_check                   # "rbac: OK, read-only"
 agent/.venv/bin/python -m agent.cli diagnose --offline-smoke --out /tmp/agent-smoke
 
 export ANTHROPIC_API_KEY=...                  # in your own shell
+# The harness runs every diagnosis with --no-fallbacks (one model per run).
 agent/.venv/bin/python -m agent.harness control --label c1
 agent/.venv/bin/python -m agent.harness drill kill-leader --label r1
 agent/.venv/bin/python -m agent.harness suite --label eval1    # 3 controls + 21 drills
