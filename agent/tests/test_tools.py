@@ -74,6 +74,12 @@ EVENTS_JSON = {"items": [
           20, kind="StatefulSet"),
     event("raft-cluster-0", "Killing", "Stopping container raft", 5000,
           "spec.containers{raft}"),
+    event("raft-cluster-2", "Killing", "Stopping container raft", 25, "spec.containers{raft}"),
+    event("raft-cluster", "SuccessfulCreate", "create Pod raft-cluster-2 in StatefulSet",
+          10, kind="StatefulSet"),
+    event("raft-cluster-1", "Killing", "Container raft failed liveness probe, will be restarted",
+          15, "spec.containers{raft}"),
+    event("raft-cluster-1", "OOMKilling", "Memory cgroup out of memory", 16),
 ]}
 
 
@@ -118,11 +124,12 @@ class KubernetesToolsTest(unittest.TestCase):
         text, err = tools.call("list_events", {"since_seconds": 600})
         self.assertFalse(err)
         self.assertIn("Started container raft", text)
-        self.assertIn("SuccessfulDelete", text)
-        for leak in ["chaos", "netshoot", "loadgen"]:
+        self.assertIn("failed liveness probe", text)  # a real failure signal stays
+        self.assertIn("OOMKilling", text)
+        for leak in ["chaos", "netshoot", "loadgen", "StatefulSet", "SuccessfulDelete",
+                     "SuccessfulCreate", "Stopping container"]:
             self.assertNotIn(leak, text)
-        self.assertNotIn("Killing", text)  # older than the window
-        self.assertTrue(text.startswith("2 events"))
+        self.assertTrue(text.startswith("3 events"))
 
     def test_logs_argv_is_fixed_and_read_only(self):
         tools, kube = make()

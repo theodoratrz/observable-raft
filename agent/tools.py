@@ -17,6 +17,10 @@ iptables or tc rule) stays in the pod spec. That command is the answer key,
 so pod summaries leave out ephemeral containers, events from them are
 dropped, and logs come from the raft container only. Load-generator pods,
 whose names and labels belong to the test harness, are not listed.
+quorum-loss is injected by scaling the StatefulSet to 1, so the
+controller's create/delete events and the kubelet's "Stopping container"
+on deletion are dropped too: the agent sees the pods missing and their
+nodes down, not who removed them.
 """
 
 import json
@@ -33,7 +37,13 @@ from agent.build_runbooks import OUT as RUNBOOK_DIR
 
 NAMESPACE = "raft-system"
 PODS = ["raft-cluster-0", "raft-cluster-1", "raft-cluster-2"]
-RAFT_OBJECT = re.compile(r"^(raft-cluster(-[0-2])?|data-raft-cluster-[0-2])$")
+RAFT_OBJECT = re.compile(r"^(raft-cluster-[0-2]|data-raft-cluster-[0-2])$")
+# Events that record a pod being deleted on purpose rather than failing: the
+# StatefulSet controller's create/delete records (a scale-down) and the
+# kubelet's graceful stop on deletion. quorum-loss is injected by scaling
+# the StatefulSet to 1, so these name the mechanism; a real two-node crash
+# shows neither. Liveness-probe kills ("failed liveness probe") are kept.
+DELETION_EVENT = re.compile(r"^Stopping container ")
 MAX_OUTPUT_CHARS = 12000
 MAX_LOG_LINE = 400
 MAX_SERIES = 40
@@ -83,8 +93,8 @@ def tool_specs():
         {
             "name": "list_events",
             "description": (
-                "Kubernetes events in raft-system for the Raft pods, their StatefulSet "
-                "and volumes (kills, restarts, back-off, scheduling, probes), newest last."),
+                "Kubernetes events in raft-system for the Raft pods and their volumes "
+                "(restarts, back-off, scheduling, probes, OOM kills), newest last."),
             "input_schema": {
                 "type": "object",
                 "properties": {"since_seconds": {"type": "integer", "minimum": 60,
@@ -305,8 +315,11 @@ class Tools:
         rows = []
         for ev in data.get("items", []):
             obj = ev.get("involvedObject", {})
-            if not RAFT_OBJECT.match(obj.get("name", "")):
-                continue
+            if obj.get("kind") not in ("Pod", "PersistentVolumeClaim") \
+                    or not RAFT_OBJECT.match(obj.get("name", "")):
+                continue  # StatefulSet controller records, other workloads
+            if ev.get("reason") == "Killing" and DELETION_EVENT.match(ev.get("message") or ""):
+                continue  # graceful stop of a deleted pod
             field = obj.get("fieldPath", "")
             if field and field != "spec.containers{raft}":
                 continue  # ephemeral (fault-injection) containers and anything else
