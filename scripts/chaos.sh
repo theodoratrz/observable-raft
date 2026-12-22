@@ -40,6 +40,7 @@
 #   logs/            raft pod logs (current and previous container)
 #   k8s-events.txt, pods-before.txt, pods-after.txt
 #   analysis.json    scripts/chaos_analyze.py analyze <dir>
+#   injected         empty marker, created when the fault is in place
 # Needs: kubectl context on the k3d cluster, docker, python3, the
 # raft-loadgen image imported (scripts/run-load.sh --build).
 set -euo pipefail
@@ -173,6 +174,10 @@ log "leader before: $LEADER (term $LEADER_TERM); target: $TARGET"
 
 INJECT=""
 HEAL=""
+# An empty marker file the moment the fault is in place, for tools that
+# start work a fixed time after injection (agent/harness.py). The run's
+# recorded inject time stays the one in meta.json.
+mark_injected() { : >"$DIR/injected"; }
 case "$SCENARIO" in
   kill-*)
     CID=$(kubectl -n "$NS" get pod "$TARGET" -o jsonpath='{.status.containerStatuses[?(@.name=="raft")].containerID}')
@@ -182,6 +187,7 @@ case "$SCENARIO" in
     OUT=$(docker exec "$NODE" sh -c "date +%s.%N; crictl stop -t 0 $CID >/dev/null; date +%s.%N")
     INJECT=$(echo "$OUT" | sed -n 1p)
     INJECT_DONE=$(echo "$OUT" | sed -n 2p)
+    mark_injected
     log "killed $TARGET container ${CID:0:12}"
     sleep "$HOLD"
     ;;
@@ -203,6 +209,7 @@ case "$SCENARIO" in
     SCRIPT="set -e; echo inject \$(date +%s.%N); $ADD echo applied \$(date +%s.%N); sleep $HOLD; echo heal \$(date +%s.%N); $DEL echo healed \$(date +%s.%N)"
     kubectl -n "$NS" debug "pod/$TARGET" --image="$NETSHOOT" --image-pull-policy=Never \
       --profile=netadmin --container="$DEBUG_NAME" -- sh -c "$SCRIPT" >/dev/null
+    mark_injected
     log "fault on $TARGET: $([ "${SCENARIO%%-*}" = partition ] && echo "partitioned from $PEER_IPS" || echo "+${DELAY_MS}ms egress")"
     # Wait for the ephemeral container to finish (it self-heals).
     for _ in $(seq 1 $((HOLD * 2 + 120))); do
@@ -224,6 +231,7 @@ case "$SCENARIO" in
     SCALED_DOWN=1
     kubectl -n "$NS" scale sts "$STS" --replicas=1 >/dev/null
     INJECT_DONE=$(vm_now)
+    mark_injected
     log "scaled $STS to 1"
     sleep "$HOLD"
     HEAL=$(vm_now)
