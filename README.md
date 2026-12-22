@@ -418,6 +418,24 @@ sample and no firing alert. Run-to-run
 numbers depend on the host; the environment of every run is in its
 `load.env.json`.
 
+## Diagnosis agent (Phase 3)
+
+A Claude-based agent ([agent/](agent/)) that reads pods, pod logs, events
+and Prometheus, plus its own copy of the runbooks, and names the cause of
+an incident (C1 to C7, `none` or `unknown`) for a human to act on. It runs
+as a ServiceAccount that has only `get` and `list` on pods, pods/log and
+events, which is checked before every run. It has a hard $1 cost cap and
+20 tool calls per run. Its diagnoses are scored mechanically against the
+fault each chaos run recorded, and control runs on a healthy cluster count
+false positives. Logs are untrusted input to the model; the read-only
+access is what limits the damage if a log line ever steers it.
+
+**Status:** built and unit-tested (no network, no key). Its tools have been
+run live against the cluster through an offline stand-in for the model.
+**No evaluation with a real model has run yet**, so there are no accuracy
+numbers. Design, access, scoring, prices and commands:
+[docs/agent.md](docs/agent.md).
+
 ## Layout
 
 <pre>
@@ -440,6 +458,8 @@ docs/slo.md              # SLIs, SLOs, burn-rate alerting
 docs/runbooks/           # one runbook per alert + shared cause catalogue
 docs/results.md          # chaos results, set by set, and the final set
 docs/known-limitations.md
+docs/agent.md            # Phase 3: read-only diagnosis agent, scoring, cost limits
+agent/                   # the agent: RBAC, tools, model loop, harness, scoring, runbook copy
 results/raw/             # Phase 1 load probes: raw output + environment
 results/chaos/           # one folder per chaos run; raw-*.tar.xz holds pod logs and load events
 terraform/               # Same stack as k8s/ but as Terraform HCL

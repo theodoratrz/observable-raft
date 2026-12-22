@@ -20,6 +20,12 @@ built with Terraform therefore publishes a restarted pod in DNS only once it
 is Ready, which caused the election storms measured before Fix D
 (`docs/known-limitations.md`). Every measurement in `results/` was taken on
 the kubectl path. The Terraform has not been changed.
+
+The Phase 3 agent's ServiceAccount, Role and RoleBinding
+(`agent/k8s/rbac.yaml`) are not part of either path or of the 19 objects:
+apply them separately with `kubectl apply -f agent/k8s/rbac.yaml`
+(`docs/agent.md`).
+
 Pick **one** — running both against the same cluster will collide on those
 names. Neither path provisions the cluster itself or builds the container
 image; that is done separately (see [Building the image](#building-the-image)).
