@@ -1,0 +1,36 @@
+{
+  "scenario": "partition-follower",
+  "label": "final-r1",
+  "settings": {
+    "rate": 50,
+    "pre_s": 60,
+    "hold_s": 30,
+    "post_s": 60,
+    "delay_ms": 200,
+    "grace_s": 30
+  },
+  "target": "raft-cluster-0",
+  "leader_before": {
+    "pod": "raft-cluster-2",
+    "term": 2455
+  },
+  "run_start": 1797901326.9769313,
+  "inject": 1797901389.0,
+  "inject_done": 1797901389.0,
+  "heal": 1797901419.0,
+  "clock": "Docker VM (pod logs, loadgen, Prometheus)",
+  "code": {
+    "git_head": "9d6ddd6955cc87d09b8b0bc97df5bd94d1501102",
+    "git_dirty": false,
+    "git_status": [],
+    "raft_image_revision_in_cluster": "c3463f96b43aaae450bbe68cc48b19ea1e663421",
+    "raft_image_id_in_cluster": "sha256:3f92c3ddb985d50b84dbcfb583b9389df76fe9edd1cfff01593804191040f429",
+    "loadgen_image_revision_in_cluster": "c3463f96b43aaae450bbe68cc48b19ea1e663421",
+    "running_pod_image_ids": [
+      "raft-cluster-0=sha256:3f92c3ddb985d50b84dbcfb583b9389df76fe9edd1cfff01593804191040f429",
+      "raft-cluster-1=sha256:3f92c3ddb985d50b84dbcfb583b9389df76fe9edd1cfff01593804191040f429",
+      "raft-cluster-2=sha256:3f92c3ddb985d50b84dbcfb583b9389df76fe9edd1cfff01593804191040f429"
+    ]
+  },
+  "raft_service_publish_not_ready_addresses": true
+}

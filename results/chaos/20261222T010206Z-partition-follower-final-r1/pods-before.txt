@@ -1,0 +1,9 @@
+NAME                            READY   STATUS      RESTARTS       AGE    IP            NODE                NOMINATED NODE   READINESS GATES
+alert-sink-5c7d97d74c-5vzjm     1/1     Running     0              28h    10.42.0.247   k3d-raft-server-0   <none>           <none>
+alertmanager-67ccf47655-hntsh   1/1     Running     0              28h    10.42.0.245   k3d-raft-server-0   <none>           <none>
+chaos-20261222t005355z-bhl84    0/1     Completed   0              8m9s   10.42.0.7     k3d-raft-server-0   <none>           <none>
+grafana-7db569d969-krlqp        1/1     Running     0              28h    10.42.0.246   k3d-raft-server-0   <none>           <none>
+prometheus-67d5557949-d4skv     1/1     Running     0              28h    10.42.0.248   k3d-raft-server-0   <none>           <none>
+raft-cluster-0                  1/1     Running     1 (23m ago)    28h    10.42.0.251   k3d-raft-server-0   <none>           <none>
+raft-cluster-1                  1/1     Running     4 (7m7s ago)   28h    10.42.0.250   k3d-raft-server-0   <none>           <none>
+raft-cluster-2                  1/1     Running     1 (15m ago)    28h    10.42.0.249   k3d-raft-server-0   <none>           <none>

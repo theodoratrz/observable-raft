@@ -1,0 +1,24 @@
+{
+  "1797898446.065": {
+    "leader_availability:error_ratio_5m": 0.0,
+    "leader_availability:error_ratio_1h": 0.0,
+    "leader_availability:error_ratio_6h": 0.0,
+    "write_availability:error_ratio_5m": 0.0,
+    "write_availability:error_ratio_1h": 0.0,
+    "write_availability:error_ratio_6h": 0.0,
+    "write_latency:error_ratio_5m": 0.0,
+    "write_latency:error_ratio_1h": 0.0,
+    "write_latency:error_ratio_6h": 0.0
+  },
+  "1797898570.266": {
+    "leader_availability:error_ratio_5m": 0.0,
+    "leader_availability:error_ratio_1h": 0.0,
+    "leader_availability:error_ratio_6h": 0.0,
+    "write_availability:error_ratio_5m": 0.0,
+    "write_availability:error_ratio_1h": 0.0,
+    "write_availability:error_ratio_6h": 0.0,
+    "write_latency:error_ratio_5m": 0.0,
+    "write_latency:error_ratio_1h": 0.0,
+    "write_latency:error_ratio_6h": 0.0
+  }
+}

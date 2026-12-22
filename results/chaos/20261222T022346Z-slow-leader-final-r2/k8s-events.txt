@@ -1,0 +1,73 @@
+LAST SEEN   TYPE     REASON             OBJECT                             MESSAGE
+43m         Normal   Scheduled          pod/chaos-20261222t014255z-ghzlq   Successfully assigned raft-system/chaos-20261222t014255z-ghzlq to k3d-raft-server-0
+60m         Normal   Scheduled          pod/chaos-20261222t012635z-nv9sp   Successfully assigned raft-system/chaos-20261222t012635z-nv9sp to k3d-raft-server-0
+3m5s        Normal   Scheduled          pod/chaos-20261222t022346z-vkhlt   Successfully assigned raft-system/chaos-20261222t022346z-vkhlt to k3d-raft-server-0
+35m         Normal   Scheduled          pod/chaos-20261222t015105z-6h9j9   Successfully assigned raft-system/chaos-20261222t015105z-6h9j9 to k3d-raft-server-0
+52m         Normal   Scheduled          pod/chaos-20261222t013444z-79wxm   Successfully assigned raft-system/chaos-20261222t013444z-79wxm to k3d-raft-server-0
+27m         Normal   Scheduled          pod/chaos-20261222t015915z-jnkjn   Successfully assigned raft-system/chaos-20261222t015915z-jnkjn to k3d-raft-server-0
+19m         Normal   Scheduled          pod/chaos-20261222t020725z-44w68   Successfully assigned raft-system/chaos-20261222t020725z-44w68 to k3d-raft-server-0
+11m         Normal   Scheduled          pod/chaos-20261222t021536z-vx2w7   Successfully assigned raft-system/chaos-20261222t021536z-vx2w7 to k3d-raft-server-0
+60m         Normal   SuccessfulCreate   job/chaos-20261222t012635z         Created pod: chaos-20261222t012635z-nv9sp
+60m         Normal   Pulled             pod/chaos-20261222t012635z-nv9sp   Container image "raft-loadgen:latest" already present on machine and can be accessed by the pod
+60m         Normal   Started            pod/chaos-20261222t012635z-nv9sp   Container started
+60m         Normal   Created            pod/chaos-20261222t012635z-nv9sp   Container created
+59m         Normal   Started            pod/raft-cluster-2                 Container started
+59m         Normal   Created            pod/raft-cluster-2                 Container created
+59m         Normal   Pulled             pod/raft-cluster-2                 Container image "nicolaka/netshoot:v0.13" already present on machine and can be accessed by the pod
+57m         Normal   Completed          job/chaos-20261222t012635z         Job completed
+52m         Normal   Pulled             pod/chaos-20261222t013444z-79wxm   Container image "raft-loadgen:latest" already present on machine and can be accessed by the pod
+52m         Normal   SuccessfulCreate   job/chaos-20261222t013444z         Created pod: chaos-20261222t013444z-79wxm
+52m         Normal   Started            pod/chaos-20261222t013444z-79wxm   Container started
+52m         Normal   Created            pod/chaos-20261222t013444z-79wxm   Container created
+51m         Normal   Started            pod/raft-cluster-0                 Container started
+51m         Normal   Created            pod/raft-cluster-0                 Container created
+51m         Normal   Pulled             pod/raft-cluster-0                 Container image "nicolaka/netshoot:v0.13" already present on machine and can be accessed by the pod
+49m         Normal   Completed          job/chaos-20261222t013444z         Job completed
+43m         Normal   SuccessfulCreate   job/chaos-20261222t014255z         Created pod: chaos-20261222t014255z-ghzlq
+43m         Normal   Started            pod/chaos-20261222t014255z-ghzlq   Container started
+43m         Normal   Created            pod/chaos-20261222t014255z-ghzlq   Container created
+43m         Normal   Pulled             pod/chaos-20261222t014255z-ghzlq   Container image "raft-loadgen:latest" already present on machine and can be accessed by the pod
+42m         Normal   Created            pod/raft-cluster-2                 Container created
+42m         Normal   Started            pod/raft-cluster-2                 Container started
+42m         Normal   Pulled             pod/raft-cluster-2                 Container image "nicolaka/netshoot:v0.13" already present on machine and can be accessed by the pod
+41m         Normal   Completed          job/chaos-20261222t014255z         Job completed
+35m         Normal   Pulled             pod/chaos-20261222t015105z-6h9j9   Container image "raft-loadgen:latest" already present on machine and can be accessed by the pod
+35m         Normal   Created            pod/chaos-20261222t015105z-6h9j9   Container created
+35m         Normal   Started            pod/chaos-20261222t015105z-6h9j9   Container started
+35m         Normal   SuccessfulCreate   job/chaos-20261222t015105z         Created pod: chaos-20261222t015105z-6h9j9
+34m         Normal   Created            pod/raft-cluster-1                 Container created
+34m         Normal   Started            pod/raft-cluster-1                 Container started
+34m         Normal   Pulled             pod/raft-cluster-1                 Container image "nicolaka/netshoot:v0.13" already present on machine and can be accessed by the pod
+33m         Normal   Completed          job/chaos-20261222t015105z         Job completed
+27m         Normal   Started            pod/chaos-20261222t015915z-jnkjn   Container started
+27m         Normal   Pulled             pod/chaos-20261222t015915z-jnkjn   Container image "raft-loadgen:latest" already present on machine and can be accessed by the pod
+27m         Normal   Created            pod/chaos-20261222t015915z-jnkjn   Container created
+27m         Normal   SuccessfulCreate   job/chaos-20261222t015915z         Created pod: chaos-20261222t015915z-jnkjn
+26m         Normal   Pulled             pod/raft-cluster-1                 Container image "nicolaka/netshoot:v0.13" already present on machine and can be accessed by the pod
+26m         Normal   Created            pod/raft-cluster-1                 Container created
+26m         Normal   Started            pod/raft-cluster-1                 Container started
+25m         Normal   Completed          job/chaos-20261222t015915z         Job completed
+19m         Normal   Created            pod/chaos-20261222t020725z-44w68   Container created
+19m         Normal   Started            pod/chaos-20261222t020725z-44w68   Container started
+19m         Normal   SuccessfulCreate   job/chaos-20261222t020725z         Created pod: chaos-20261222t020725z-44w68
+19m         Normal   Pulled             pod/chaos-20261222t020725z-44w68   Container image "raft-loadgen:latest" already present on machine and can be accessed by the pod
+18m         Normal   Pulled             pod/raft-cluster-1                 Container image "nicolaka/netshoot:v0.13" already present on machine and can be accessed by the pod
+18m         Normal   Created            pod/raft-cluster-1                 Container created
+18m         Normal   Started            pod/raft-cluster-1                 Container started
+16m         Normal   Completed          job/chaos-20261222t020725z         Job completed
+11m         Normal   SuccessfulCreate   job/chaos-20261222t021536z         Created pod: chaos-20261222t021536z-vx2w7
+11m         Normal   Pulled             pod/chaos-20261222t021536z-vx2w7   Container image "raft-loadgen:latest" already present on machine and can be accessed by the pod
+11m         Normal   Created            pod/chaos-20261222t021536z-vx2w7   Container created
+11m         Normal   Started            pod/chaos-20261222t021536z-vx2w7   Container started
+10m         Normal   Created            pod/raft-cluster-0                 Container created
+10m         Normal   Pulled             pod/raft-cluster-0                 Container image "nicolaka/netshoot:v0.13" already present on machine and can be accessed by the pod
+10m         Normal   Started            pod/raft-cluster-0                 Container started
+8m43s       Normal   Completed          job/chaos-20261222t021536z         Job completed
+3m5s        Normal   SuccessfulCreate   job/chaos-20261222t022346z         Created pod: chaos-20261222t022346z-vkhlt
+3m5s        Normal   Started            pod/chaos-20261222t022346z-vkhlt   Container started
+3m5s        Normal   Created            pod/chaos-20261222t022346z-vkhlt   Container created
+3m5s        Normal   Pulled             pod/chaos-20261222t022346z-vkhlt   Container image "raft-loadgen:latest" already present on machine and can be accessed by the pod
+2m4s        Normal   Started            pod/raft-cluster-0                 Container started
+2m4s        Normal   Pulled             pod/raft-cluster-0                 Container image "nicolaka/netshoot:v0.13" already present on machine and can be accessed by the pod
+2m4s        Normal   Created            pod/raft-cluster-0                 Container created
+32s         Normal   Completed          job/chaos-20261222t022346z         Job completed

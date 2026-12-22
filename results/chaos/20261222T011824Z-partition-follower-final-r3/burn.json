@@ -1,0 +1,24 @@
+{
+  "1797902369.000": {
+    "leader_availability:error_ratio_5m": 0.0,
+    "leader_availability:error_ratio_1h": 0.0008333333333333526,
+    "leader_availability:error_ratio_6h": 0.0001388888888889106,
+    "write_availability:error_ratio_5m": 0.0,
+    "write_availability:error_ratio_1h": 1.8039733559546356e-05,
+    "write_availability:error_ratio_6h": 1.5889411377953827e-05,
+    "write_latency:error_ratio_5m": 0.0,
+    "write_latency:error_ratio_1h": 0.0001987353118524382,
+    "write_latency:error_ratio_6h": 0.00017478666206127702
+  },
+  "1797902492.059": {
+    "leader_availability:error_ratio_5m": 0.0033333333333332993,
+    "leader_availability:error_ratio_1h": 0.0011111111111110628,
+    "leader_availability:error_ratio_6h": 0.00018518518518517713,
+    "write_availability:error_ratio_5m": 0.0,
+    "write_availability:error_ratio_1h": 1.687416144828019e-05,
+    "write_availability:error_ratio_6h": 1.4831291672605557e-05,
+    "write_latency:error_ratio_5m": 0.0,
+    "write_latency:error_ratio_1h": 0.00018589109184985464,
+    "write_latency:error_ratio_6h": 0.00016314706785958144
+  }
+}
