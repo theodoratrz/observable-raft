@@ -45,6 +45,7 @@ counted here. Check the leader-availability SLI alongside this one.
    ```promql
    sum(rate(raft_proposals_total[1m]))
    ```
-   At or above the saturation rate in `docs/results.md` → **C7**.
+   Well above the 50-200 writes/s measured so far (the saturation rate
+   has not been measured) → **C7**.
 
 Causes, signals and mitigations: [causes.md](causes.md).

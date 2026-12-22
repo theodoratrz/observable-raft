@@ -6,9 +6,20 @@ This project ships the **same Kubernetes stack expressed two ways**:
 - `terraform/` — the same objects as native `kubernetes_*` resources on the
   `hashicorp/kubernetes` provider.
 
-Both target an **already-running cluster** and both create the *same* named
-objects (namespace `raft-system`, StatefulSet `raft-cluster`, the `raft`
-Service, and the Prometheus/Grafana Deployments, Services, and ConfigMaps).
+Both target an **already-running cluster** and both create the *same* 19
+named objects: 14 from `k8s/*.yaml` (namespace `raft-system`, StatefulSet
+`raft-cluster`, the `raft` Service, the Prometheus, Alertmanager, alert-sink
+and Grafana Deployments and Services, the Prometheus PVC and two Grafana
+ConfigMaps) plus 5 ConfigMaps that `scripts/deploy-k3s.sh` builds from the
+files in `monitoring/` and the dashboards. Terraform declares the same 19.
+
+**Known drift since Fix D:** `k8s/raft-service.yaml` sets
+`publishNotReadyAddresses: true` on the headless `raft` Service, and
+`terraform/raft.tf` does not set `publish_not_ready_addresses`. A cluster
+built with Terraform therefore publishes a restarted pod in DNS only once it
+is Ready, which caused the election storms measured before Fix D
+(`docs/known-limitations.md`). Every measurement in `results/` was taken on
+the kubectl path. The Terraform has not been changed.
 Pick **one** — running both against the same cluster will collide on those
 names. Neither path provisions the cluster itself or builds the container
 image; that is done separately (see [Building the image](#building-the-image)).
@@ -58,9 +69,13 @@ re-run the deploy.
 ./scripts/deploy-k3s.sh
 ```
 
-The script builds the image, imports it into the cluster runtime, applies every
-manifest in `k8s/`, loads `grafana-dashboard.json` into a ConfigMap, restarts
-Grafana to pick it up, and waits for the StatefulSet to become ready.
+The script builds the image (labelled with the git commit), imports it into
+the cluster runtime, builds the 5 ConfigMaps from `monitoring/` and the
+dashboards, applies every manifest in `k8s/`, restarts Prometheus,
+Alertmanager, the alert sink and Grafana so they pick up the ConfigMaps,
+restarts the raft StatefulSet onto the new image (rolling, one pod at a
+time; the Fix E deploy, the only one measured after Fix D, cost 3
+elections for 3 pods), and waits for it to become ready. `SKIP_IMAGE_BUILD=1` skips the build and the raft restart.
 
 ## Path B — Terraform
 
@@ -70,7 +85,7 @@ running and an image that is already built and imported.
 ```bash
 cd terraform
 terraform init
-terraform plan     # ~11 resources, matching the k8s/ manifests
+terraform plan     # 19 resources; see the drift note above
 terraform apply
 ```
 

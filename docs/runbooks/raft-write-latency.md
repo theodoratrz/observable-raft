@@ -28,12 +28,14 @@ latency turn slow writes into client-side failures.
    histogram_quantile(0.99, sum by (instance, peer, le) (rate(raft_peer_rpc_duration_seconds_bucket{rpc="append_entries"}[1m])))
    ```
    - fsync p99 high on the leader or both followers → **C5**.
-   - Peer RPC latency high to one follower → **C4** (the leader sends to
-     followers one at a time, so a slow first follower delays every write).
+   - Peer RPC latency high from the leader to every follower (the leader is
+     slow) → **C4**. High to one follower only: writes commit with the
+     other one, so this is not the cause of high write latency.
 3. Is it load?
    ```promql
    sum(rate(raft_proposals_total[1m]))
    ```
-   Near the saturation rate in `docs/results.md` → **C7**.
+   Well above the 50-200 writes/s measured so far (the saturation rate
+   has not been measured) → **C7**.
 
 Causes, signals and mitigations: [causes.md](causes.md).

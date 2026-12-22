@@ -2,7 +2,9 @@
 
 Measured results of the chaos runs in `results/chaos/`. Every number here
 comes from a saved run; the commands to reproduce them are in the README.
-The full per-scenario tables are added as each result set completes.
+The sections are in the order the work was done. The last section, the
+final set, is all seven scenarios on the final build. The README summarises
+it.
 
 ## Kill-follower latency: what p99 depends on
 
@@ -79,9 +81,18 @@ reported as an unexplained regression, not explained away.
 
 | Set | Scenarios ×3 | Raft image in the cluster | Notes |
 |---|---|---|---|
+| prefix | all 7 | 9779904 | the first build: peer RPCs sent one at a time, no deadline (git head 7c1fff9 only changed the chaos scripts) |
+| hypothesis | kill-follower | 71ec406 | a test build that dropped a peer channel after a failed RPC, reverted in 1490d51 |
+| fixA | kill-follower, kill-leader | f74f499 | Fix A: a new random election timeout for every election (4639430), one sender task per peer and a 250ms deadline on every peer RPC (f74f499) |
+| fixB | all 7 | 117b93f | Fix B: 200ms connect timeout, new peer channel after a failed RPC |
 | fixC | partition-leader, slow-leader | d1a2ec5 | Fix C (960f7b1) plus election-timeout logging (d1a2ec5); the logging changes no behaviour |
-| fixE | partition-leader | c3463f9 | Fix E: check-quorum (7b997d7) and the loadgen retrying on server_timeout (c3463f9); both images built from c3463f9 |
 | fixD | kill-follower, partition-follower, quorum-loss | d1a2ec5 | Fix D is a Service change only (`publishNotReadyAddresses: true`), applied with `kubectl apply`; the pods were not restarted. Each run's meta.json records the setting as read from the cluster |
+| fixE | partition-leader | c3463f9 | Fix E: check-quorum (7b997d7) and the loadgen retrying on server_timeout (c3463f9); both images built from c3463f9 |
+| final | all 7 | c3463f9 | the frozen final build, git 9d6ddd6; no code changed during the set |
+
+Each run's `meta.json` records the git commit, whether the tree was dirty,
+and the raft and loadgen image revisions read from the cluster. No run in
+any set had a dirty tree.
 
 ## Fix C: partition-leader and slow-leader (set fixC)
 
@@ -246,3 +257,139 @@ Measured:
 
 fsync: none over 250ms. The highest bucket was ≤250ms in fixE-r1 and ≤50ms
 in r2 and r3.
+
+## Final set: all seven scenarios on the Fix E build (set final)
+
+21 runs, 3 per scenario, run as one suite from 00:13 to 03:00 UTC on
+2026-12-22 (`results/chaos/suite-final-20261222T001300Z.log`). Code frozen:
+git 9d6ddd6, clean tree, raft and loadgen images both built from c3463f9,
+`publishNotReadyAddresses: true` in every run. 0 runs failed, and 0
+iCloud-evicted files before or after any run. Load in every run: 50
+writes/s open loop, 7,500 writes, a 2s client deadline per write. The
+fault is injected at 60s and network faults last 30s.
+
+Every run, as `scripts/chaos_analyze.py table results/chaos/*-final-r*`
+prints it:
+
+| run | target | restart s | 1st election s | won / candidacies | leaderless s | failed / sent (server-counted) | p99 / max ms | SLO broken in window | alerts fired after inject (delay) | already firing at inject | 6h burn at inject (leader / writes) | term after | fsync >250ms / max |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| kill-follower final-r1 | 1 | 0.9 | - | 0 / 0 | 0 | 0 / 7500 (0) | 9 / 52 | held | none | none | 0.00 / 0.00 | 2451 | 0 / ≤50ms |
+| kill-follower final-r2 | 1 | 14.2 | - | 0 / 0 | 0 | 0 / 7500 (0) | 10 / 108 | held | none | none | 0.00 / 0.00 | 2451 | 0 / ≤50ms |
+| kill-follower final-r3 | 1 | 23.3 | - | 0 / 0 | 0 | 0 / 7500 (0) | 9 / 29 | held | none | none | 0.00 / 0.00 | 2451 | 0 / ≤10ms |
+| kill-leader final-r1 | 0 | 0.8 | 0.62 | 1 / 1 | 0 | 0 / 7500 (0) | 15 / 579 | held | none | none | 0.00 / 0.00 | 2452 | 0 / ≤250ms |
+| kill-leader final-r2 | 2 | 0.8 | 0.97 | 1 / 12 | 1 | 0 / 7500 (0) | 17 / 900 | leader | none | none | 0.00 / 0.00 | 2454 | 0 / ≤250ms |
+| kill-leader final-r3 | 1 | 0.9 | 0.51 | 1 / 1 | 0 | 0 / 7500 (0) | 13 / 457 | held | none | none | 0.05 / 0.00 | 2455 | 0 / ≤25ms |
+| partition-follower final-r1 | 0 | - | 30.70 | 1 / 298 | 1 | 1 / 7500 (1) | 12 / 74 | leader | none | none | 0.05 / 0.00 | 2514 | 0 / ≤50ms |
+| partition-follower final-r2 | 0 | - | 30.19 | 1 / 298 | 1 | 0 / 7500 (0) | 14 / 49 | leader | none | none | 0.09 / 0.02 | 2574 | 0 / ≤25ms |
+| partition-follower final-r3 | 0 | - | 30.66 | 1 / 297 | 1 | 0 / 7500 (0) | 12 / 70 | leader | none | none | 0.14 / 0.02 | 2636 | 0 / ≤25ms |
+| partition-leader final-r1 | 2 | - | 1.04 | 2 / 297 | 1 | 31 / 7500 (31) | 13 / 73 | leader, writes | none | none | 0.19 / 0.01 | 2697 | 0 / ≤25ms |
+| partition-leader final-r2 | 0 | - | 1.36 | 2 / 296 | 0 | 29 / 7500 (29) | 12 / 67 | writes | none | none | 0.23 / 0.41 | 2756 | 0 / ≤25ms |
+| partition-leader final-r3 | 2 | - | 1.35 | 2 / 298 | 0 | 30 / 7500 (30) | 13 / 96 | writes | none | none | 0.23 / 0.72 | 2818 | 0 / ≤25ms |
+| slow-follower final-r1 | 1 | - | - | 0 / 0 | 0 | 0 / 7500 (0) | 13 / 29 | held | none | none | 0.23 / 0.98 | 2818 | 0 / ≤25ms |
+| slow-follower final-r2 | 1 | - | - | 0 / 0 | 0 | 0 / 7500 (0) | 13 / 36 | held | none | none | 0.23 / 0.91 | 2818 | 0 / ≤25ms |
+| slow-follower final-r3 | 1 | - | - | 0 / 0 | 0 | 0 / 7500 (0) | 13 / 33 | held | none | none | 0.23 / 0.84 | 2818 | 0 / ≤25ms |
+| slow-leader final-r1 | 0 | - | - | 0 / 0 | 0 | 0 / 7500 (0) | 600 / 645 | latency | none | none | 0.23 / 0.79 | 2818 | 0 / ≤25ms |
+| slow-leader final-r2 | 0 | - | - | 0 / 0 | 0 | 0 / 7500 (0) | 601 / 652 | latency | none | none | 0.23 / 0.74 | 2818 | 0 / ≤25ms |
+| slow-leader final-r3 | 0 | - | - | 0 / 0 | 0 | 0 / 7500 (0) | 601 / 651 | latency | none | none | 0.23 / 0.70 | 2818 | 0 / ≤25ms |
+| quorum-loss final-r1 | 1,2 | 30.8 | 31.46 | 5 / 313 | 34 | 1429 / 7500 (31) | 801 / 2001 | leader, writes | none | none | 0.23 / 0.66 | 2886 | 0 / ≤25ms |
+| quorum-loss final-r2 | 1,2 | 30.7 | 31.24 | 4 / 313 | 32 | 1415 / 7500 (31) | 804 / 1964 | leader, writes | LeaderAvailabilityFastBurn 29s (sink 31s) | none | 1.81 / 0.85 | 2952 | 0 / ≤25ms |
+| quorum-loss final-r3 | 1,2 | 31.1 | 36.37 | 3 / 382 | 37 | 1673 / 7500 (30) | 807 / 1990 | leader, writes | LeaderAvailabilityFastBurn 14s (sink 22s) | none | 3.29 / 1.02 | 3032 | 0 / ≤50ms |
+
+Column notes: "restart s" is how long the killed container took to come
+back. "1st election s" is the first election won after the fault. "Won /
+candidacies" counts elections won and started during the load. "Server-counted"
+is the servers' own count of failed proposals. "SLO broken in window" means the
+SLI was below target over the run's own window, not over 30 days. "fsync"
+is the number of fsyncs over 250ms and the highest histogram bucket reached.
+
+Check-quorum step-downs inside each run's window, from the node logs: one
+per partition-leader run (the cut-off leader, at +1.07, +1.41 and +1.38s)
+and one per quorum-loss run (the lone leader, at about +1.56s). There were
+none in any other run, slow-leader included.
+
+What the runs show:
+
+- kill-follower: no election and no failed write in any run, including r2
+  and r3, whose container took 14.2s and 23.3s to restart (kubelet
+  CrashLoop back-off). p99 9 to 10ms.
+- kill-leader: a new leader 0.51 to 0.97s after the kill and no failed
+  write. r2 took 12 candidacies to elect one leader and had 1s without a
+  leader. p99 was 13 to 17ms and the slowest write took 457 to 900ms.
+- partition-follower: 1, 0 and 0 failed writes. The term grew by 59 to 62
+  per run (the cut-off node standing for election), and its return forced
+  one election at the heal. r1's one failed write (`leadership_lost`) came
+  at that election.
+- partition-leader: 31, 29 and 30 failed writes, all `leadership_lost`,
+  all in the first second. These are writes the cut-off leader had
+  accepted before check-quorum made it step down.
+- slow-follower: no failed write, p99 13ms.
+- slow-leader: no failed write, no election and no check-quorum step-down.
+  The 600ms window held with 200ms of delay on the leader's traffic. p99
+  was 600 to 601ms, so the latency SLO is broken during the fault. Every
+  write waits on the slow leader and nothing in Raft moves leadership away
+  from a slow but live leader. No latency alert fired: 30s of slow writes
+  is too little of a 1h or 6h window to reach the burn-rate thresholds.
+  On Fix C, 2 of 3 runs fired the slow-burn latency alert.
+- quorum-loss: 1,429, 1,415 and 1,673 failed writes. The lone leader
+  stepped down by check-quorum at about +1.56s, so failures moved from the
+  server's count to the client's: about 31 `leadership_lost`, then
+  `client_deadline` (1,202 to 1,461) and `rpc_deadline` (about 182). The
+  server counted only about 31. Writes resumed at the first election after
+  the restart, at +31.5, +31.2 and +36.4s. r3 shows the 5s reconnect gap
+  described in the Fix D section. In r1 one more write failed at +42.9s,
+  when the third node came back and forced an election (no pre-vote).
+
+The client failover of Fix E (retry on another node after
+`server_timeout`) did not run in any of the 21 runs:
+`server_timeout_retries` was 0 in every summary. With check-quorum the
+cut-off leader steps down before its 1s propose timeout, so no write ever
+got `server_timeout`. The client failover is tested by unit tests only.
+
+Term growth in the final set: 0 for kill-follower, slow-follower and
+slow-leader, 1 or 2 for kill-leader, 59 to 62 for the partitions, and 66
+to 80 for quorum-loss. See `docs/known-limitations.md`.
+
+### Disk space per run
+
+The suite does not record disk space, and no earlier set did. For this set
+a separate sampler (not part of the repo's scripts) wrote free space on the
+Mac's data volume and in the k3d node every 60s to
+`results/chaos/disk-final-20261222T001256Z.log`. The sample nearest each
+run's start (at or before it):
+
+| Run | Disk sample (UTC) | Mac free | Mac used | Docker VM free | VM used |
+|---|---|---|---|---|---|
+| kill-follower-final-r1 | 00:12:57Z | 44.9 GiB | 78% | 182.3 GiB | 15% |
+| kill-follower-final-r2 | 00:20:57Z | 43.8 GiB | 78% | 182.3 GiB | 15% |
+| kill-follower-final-r3 | 00:28:58Z | 42.8 GiB | 79% | 182.3 GiB | 15% |
+| kill-leader-final-r1 | 00:37:59Z | 42.9 GiB | 79% | 182.3 GiB | 15% |
+| kill-leader-final-r2 | 00:46:00Z | 42.8 GiB | 79% | 182.3 GiB | 15% |
+| kill-leader-final-r3 | 00:54:01Z | 42.7 GiB | 79% | 182.3 GiB | 15% |
+| partition-follower-final-r1 | 01:02:02Z | 42.8 GiB | 79% | 182.4 GiB | 15% |
+| partition-follower-final-r2 | 01:10:02Z | 42.8 GiB | 79% | 182.4 GiB | 15% |
+| partition-follower-final-r3 | 01:18:03Z | 42.7 GiB | 79% | 182.4 GiB | 15% |
+| partition-leader-final-r1 | 01:27:04Z | 42.7 GiB | 79% | 182.3 GiB | 15% |
+| partition-leader-final-r2 | 01:35:05Z | 42.7 GiB | 79% | 182.3 GiB | 15% |
+| partition-leader-final-r3 | 01:43:06Z | 42.7 GiB | 79% | 182.3 GiB | 15% |
+| slow-follower-final-r1 | 01:51:06Z | 42.7 GiB | 79% | 182.3 GiB | 15% |
+| slow-follower-final-r2 | 01:59:07Z | 42.7 GiB | 79% | 182.3 GiB | 15% |
+| slow-follower-final-r3 | 02:07:08Z | 42.7 GiB | 79% | 182.3 GiB | 15% |
+| slow-leader-final-r1 | 02:15:09Z | 42.7 GiB | 79% | 182.3 GiB | 15% |
+| slow-leader-final-r2 | 02:24:10Z | 42.7 GiB | 79% | 182.3 GiB | 15% |
+| slow-leader-final-r3 | 02:32:11Z | 42.7 GiB | 79% | 182.3 GiB | 15% |
+| quorum-loss-final-r1 | 02:40:11Z | 42.6 GiB | 79% | 182.3 GiB | 15% |
+| quorum-loss-final-r2 | 02:48:12Z | 42.7 GiB | 79% | 182.3 GiB | 15% |
+| quorum-loss-final-r3 | 02:56:13Z | 42.6 GiB | 79% | 182.3 GiB | 15% |
+
+Free space on the Mac fell from 44.9 to 42.6 GiB during the set, not from
+anything in the repo (5.9MB of raw run output in total). The Docker VM
+stayed at 15% used.
+
+## fsync across all chaos runs
+
+None of the 90 chaos runs in `results/chaos/` (every set, 3 runs per
+scenario) had an fsync over 250ms. The highest histogram bucket reached
+was ≤250ms in 4 runs, ≤100ms in 4, and ≤50ms or lower in the other 82. So
+the 0.5 to 2.5s fsync stalls seen in the Phase 1 load probes
+(`docs/slo.md`) did not recur during Phase 2. They were not reproduced or
+explained, only not seen again.

@@ -32,8 +32,8 @@ While there is no majority leader no write can commit. Clients get
    kubectl -n raft-system get pods -o wide
    ```
    - Two or more down → **C2** (quorum lost).
-   - One down, and it was the leader → **C1**; a new leader should appear
-     within about a second. If it does not, see C6.
+   - One down, and it was the leader → **C1**; a new leader appeared
+     0.49 to 0.97s after the kill in all 12 kill-leader chaos runs.
    - All up → step 3.
 3. Why are elections happening with nodes up?
    ```promql
@@ -45,8 +45,9 @@ While there is no majority leader no write can commit. Clients get
    - RPC errors to/from one node → **C3** (partition).
    - Peer RPC latency high for one node, few errors → **C4** (slow network).
    - fsync observations above 0.25s → **C5** (disk stalls).
-   - Old leader still `raft_is_leader == 1` at a lower term, its heartbeat
-     rate at zero → **C6** (leader stalled).
+   - `raft_check_quorum_step_downs` increased, or one node's term climbing
+     while the others' is stable → **C6** (a node cut off from the
+     majority).
 4. Read the logs of the node(s) involved:
    ```bash
    kubectl -n raft-system logs raft-cluster-N --since=15m | grep -E "became leader|Candidate|Restored|panic"

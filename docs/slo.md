@@ -102,8 +102,9 @@ The failures came from leader elections under load. Prometheus showed
 fsyncs taking 0.5 to 2.5 s on this Docker Desktop / k3d host during those
 probes (most take under 10 ms); the leader fsyncs while holding the node
 lock, so a stall stops its heartbeats and the followers' 300-600 ms election
-timeout expires. This is cause **C5** in the runbooks and is analysed in
-`docs/results.md`. 60 s probes are too short to give rates with any
+timeout expires. This is cause **C5** in the runbooks. None of the 90
+Phase 2 chaos runs had an fsync over 250ms (`docs/results.md`), so these
+stalls were seen only in the Phase 1 probes. 60 s probes are too short to give rates with any
 precision; they show the failure mode exists, not how often it happens.
 
 Caveat on the fsync figures: they were read with a live query

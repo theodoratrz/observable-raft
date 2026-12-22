@@ -17,3 +17,7 @@ forward logs) are in one archive per batch of sets (`raw-*.tar.xz`):
 Rebuild a table from the saved analyses:
 
     python3 scripts/chaos_analyze.py table results/chaos/*-kill-follower-*-r[123]
+
+`disk-final-*.log` is free disk space on the host and in the k3d node,
+sampled every 60s during the final set by a separate sampler (the suite
+itself does not record disk space). `docs/results.md` maps it to the runs.

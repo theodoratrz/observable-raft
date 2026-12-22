@@ -101,23 +101,29 @@ kubectl -n raft-system get networkpolicy
 **Mitigation (human)**
 - Find and remove the cause of the partition (NetworkPolicy, CNI problem,
   node network). The cluster keeps serving writes through the majority.
-- When the partition heals, a follower that raised its term will force one
-  more election (no pre-vote in this implementation): expect one short
-  leaderless period at heal time.
+- When the partition heals, the cut-off node (follower, or a leader that
+  stepped down by check-quorum) has raised its term by about 60 over a 30s
+  partition and forces one more election (no pre-vote in this
+  implementation): expect one short leaderless period at heal time.
 
 ---
 
 ## C4: Slow network to one node
 
 Packets to or from one node are delayed. Raft keeps working through the
-majority, but if the slow node is the leader, or the leader sends to the
-slow node before the fast one, every write waits for it.
+majority. If the slow node is a follower, writes commit with the fast one:
+in the final chaos set, 200ms of delay on a follower left write p99 at
+13ms. If the slow node is the leader, every write waits for it: 200ms of
+delay on the leader gave write p99 600ms, no elections and no failed
+writes. Raft only replaces a leader that stops answering, so a slow leader
+keeps its leadership (`docs/known-limitations.md`).
 
 **Signals**
 - `raft_peer_rpc_duration_seconds` p99 high for one peer on the other nodes,
   without (many) errors.
 - Write latency (`raft_propose_duration_seconds`) up, error ratio flat.
-- If the delay exceeds the 300-600ms election timeout: elections, i.e. C6.
+- If replies take longer than the 600ms check-quorum window, the leader
+  steps down (C6). 200ms of delay did not trigger it in any run.
 
 **Confirm (read-only)**
 ```promql
@@ -141,7 +147,8 @@ kubectl -n raft-system get pods -o wide        # which host each node is on
 The node fsyncs its log and term/vote before answering. On this lab setup
 (k3d on Docker Desktop, local-path volumes) most fsyncs take under 10ms but
 occasional ones took 0.5-2.5s in the Phase 1 load probes (see
-`docs/slo.md`; re-measured with saved data in `docs/results.md`). The
+`docs/slo.md`). None of the 90 Phase 2 chaos runs had an fsync over 250ms
+(`docs/results.md`), so how often this happens is not known. The
 leader fsyncs while holding the node lock, so a long stall also stops its
 heartbeats; followers time out (300-600ms) and elect a new leader.
 
@@ -168,35 +175,45 @@ increase(raft_elections_won[10m])
 
 ---
 
-## C6: Leader stalled on an unresponsive peer
+## C6: Leader cut off from its followers
 
-Known limitation of the current build: the leader sends RPCs to peers one
-at a time with no deadline. If one peer stops answering without closing the
-connection (packets dropped, process frozen), the leader's send loop waits
-on it and stops heartbeating the healthy peer too. The healthy peer elects
-itself; the old leader may stay "leader" at the old term while stuck.
+The leader cannot reach a majority (it is partitioned, or both followers
+are down). Since Fix E (check-quorum, 7b997d7) it steps down, keeping its
+term, when it has not heard an AppendEntries reply from a majority within
+600ms. Writes in flight on it then fail with `leadership_lost`, and it
+answers NOT_LEADER with no leader known. In the final chaos set it stepped
+down 1.07 to 1.41s after a partition and about 1.56s after the other two
+nodes were stopped (`docs/results.md`). Once cut off, it stands for
+election over and over (no pre-vote), raising its term, and when it can
+reach the others again its higher term forces one more election.
+
+(Before Fix A, C6 was a leader whose send loop blocked on one unresponsive
+peer, because peer RPCs were sent one at a time with no deadline. That
+build is gone: every peer has its own sender task and every peer RPC has a
+250ms deadline.)
 
 **Signals**
-- On the leader: `raft_heartbeats_sent` stops increasing, and
-  `raft_peer_rpc_duration_seconds_count` stops increasing for *every* peer
-  (the loop is stuck inside one call).
-- A new leader appears in a higher term while the old one still reports
-  `raft_is_leader == 1`.
-- Usually triggered by C3 (partition that drops packets) or C4 (very slow
-  network), sometimes by a peer pod being deleted while a call is in flight.
+- On the old leader: log line `Check-quorum: no majority heard, stepping
+  down`, and `raft_check_quorum_step_downs` increases.
+- Its `raft_current_term` then climbs by about two a second while the
+  others keep a stable term (cut off), or every node lacks a leader (C2).
+- A short burst of `leadership_lost` failures on the client side.
 
 **Confirm (read-only)**
 ```promql
-rate(raft_heartbeats_sent[30s])
-sum by (instance) (rate(raft_peer_rpc_duration_seconds_count[30s]))
-raft_is_leader
+increase(raft_check_quorum_step_downs[10m])
 raft_current_term
+raft_is_leader
+sum by (instance, peer) (rate(raft_peer_rpc_errors_total[1m]))
+```
+```bash
+kubectl -n raft-system logs raft-cluster-N --since=15m | grep -E "Check-quorum|became leader"
 ```
 
 **Mitigation (human)**
-- Restore connectivity to the unresponsive peer (fix C3/C4), or restart the
-  stuck old leader so it rejoins as a follower.
-- Code fix: per-RPC deadlines and independent per-peer send loops.
+- Find what cuts the node off (C3 partition, C2 nodes down) and fix that.
+  The remaining majority elects a leader by itself. Expect one more
+  election when the cut-off node returns.
 
 ---
 
@@ -206,8 +223,10 @@ Writes arrive faster than the leader can append, fsync and replicate them.
 Queues build up, latency rises, then proposals time out.
 
 **Signals**
-- `sum(rate(raft_proposals_total[1m]))` at or above the measured saturation
-  rate (`docs/results.md`).
+- `sum(rate(raft_proposals_total[1m]))` well above the rates measured so
+  far. The saturation rate has not been measured. The only load points are
+  the Phase 1 probes at 50, 100 and 200 writes/s (`docs/slo.md`) and the
+  50 writes/s of the chaos runs.
 - Write latency rising with request rate, no node down, no peer RPC errors.
 - Container CPU at its limit (500m per Raft pod).
 
@@ -223,4 +242,5 @@ kubectl -n raft-system top pods     # needs metrics-server (k3s ships it)
 **Mitigation (human)**
 - Shed or slow down clients. The cluster has no admission control.
 - Raise the CPU limit in `k8s/raft-deployment.yaml` / `terraform` and
-  re-measure; capacity numbers in `docs/results.md` are for 500m.
+  re-measure. No capacity numbers exist yet. When measured, they
+  will be for 500m.
