@@ -79,7 +79,14 @@ class GeminiSdkTest(unittest.TestCase):
                 body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
                 test.requests.append((self.path, {k.lower(): v for k, v in self.headers.items()},
                                       body))
-                code, obj = replies.pop(0) if len(replies) > 1 else replies[0]
+                bad = [c.get("role") for c in body.get("contents", [])
+                       if c.get("role") not in ("user", "model")]
+                if bad:  # what the real API answered in control run c1
+                    code, obj = error(400, "INVALID_ARGUMENT", [])
+                    obj["error"]["message"] = (f"Role '{bad[0]}' is not supported. "
+                                               "Please use a valid role: user, model.")
+                else:
+                    code, obj = replies.pop(0) if len(replies) > 1 else replies[0]
                 data = json.dumps(obj).encode()
                 self.send_response(code)
                 self.send_header("Content-Type", "application/json")
@@ -141,7 +148,7 @@ class GeminiSdkTest(unittest.TestCase):
         model_turn, tool_turn = body2["contents"][1], body2["contents"][2]
         self.assertEqual(model_turn["role"], "model")
         self.assertEqual(model_turn["parts"][0]["thoughtSignature"], SIG)
-        self.assertEqual(tool_turn["role"], "tool")
+        self.assertEqual(tool_turn["role"], "user")
         fr = tool_turn["parts"][0]["functionResponse"]
         self.assertEqual((fr["id"], fr["name"]), ("fc-1", "list_pods"))
         self.assertTrue(fr["response"]["output"].startswith(

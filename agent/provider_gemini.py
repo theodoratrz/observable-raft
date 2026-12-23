@@ -9,7 +9,9 @@ Format, from the google-genai 3.12.0 README and its types (checked
   model may answer without a tool; the loop nudges once, as for Anthropic).
 * calls come back as Part.function_call (id, name, args); results go back
   as Part.from_function_response(name, response, id) in a Content with
-  role "tool".
+  role "user". (The SDK README's example uses role "tool"; the API answers
+  that with 400 "Role 'tool' is not supported. Please use a valid role:
+  user, model." First seen in control run c1, 2026-12-23.)
 * the model's Content is appended to the history unchanged, so thought
   signatures are returned exactly as received.
 * thinking: ThinkingConfig(thinking_level=...). gemini-4-hydrogen takes
@@ -180,7 +182,7 @@ class GeminiAdapter(Adapter):
             name=use.name, id=use.id,
             response={"error": text} if err else {"output": text})
             for use, text, err in results]
-        self.contents.append(t.Content(role="tool", parts=parts))
+        self.contents.append(t.Content(role="user", parts=parts))
 
     def add_user_text(self, text):
         t = self.types

@@ -11,6 +11,16 @@ human acts on its output.
   made or scored, on either provider, so there are no accuracy,
   false-positive, cost or latency numbers. The commands under "Running it"
   produce them.
+* **One real model run so far, and it failed because of a bug in the
+  agent:** control run `c1` on `gemini-4-hydrogen` (2026-12-23). Its
+  first request worked: the model read two runbooks, listed pods and
+  events (4 tool calls, $0.003 at paid-tier prices). The second request
+  was rejected with `400 INVALID_ARGUMENT: Role 'tool' is not supported`,
+  because the Gemini adapter sent tool results with role `tool` (as in the
+  SDK README's example) instead of `user`. The run is kept as recorded
+  (outcome `api_error`, scored `no_answer`). The adapter is fixed, and the
+  fake API server in the tests now rejects any role other than `user` and
+  `model`, as the real API does.
 * **The Alertmanager receiver is not connected.** `agent/webhook.py` is
   built and unit-tested, but `monitoring/alertmanager.yml` does not send
   alerts to it, so no alert can start the agent.
@@ -76,9 +86,10 @@ now redirect to `aistudio.google.com/docs`): the model code
 `gemini-4-hydrogen` (stable), function calling supported, thinking levels
 low/medium/high/xhigh with high the default, implicit caching only, and the
 prices below. The pinned SDK sends two request fields
-(`parameters_json_schema`, `thinking_config`) in snake case; the fake-server
-test records that as the SDK's behaviour. Whether the real API accepts the
-request is not tested until the first real run.
+(`parameters_json_schema`, `thinking_config`) in snake case; the real API
+accepted that request in control run `c1`, with thinking and four parallel
+function calls in the answer. Tool results go back in a `user` turn: the
+API rejects the role `tool` (see Status).
 
 ## Rate limits, quota and invalid runs
 
