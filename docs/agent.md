@@ -21,6 +21,15 @@ human acts on its output.
   (outcome `api_error`, scored `no_answer`). The adapter is fixed, and the
   fake API server in the tests now rejects any role other than `user` and
   `model`, as the real API does.
+* **Control run `c2` after the fix** (2026-12-23,
+  `python3 -m agent.harness control --label c2`): answered `none`, which
+  is correct for a healthy cluster. 20 tool calls (the limit: its last 2
+  calls were refused and it then submitted), 5 requests, 124 s, $0.046 at
+  paid-tier prices, 0 retries. 24,385 of 39,748 prompt tokens (61%) were
+  implicit cache hits. Its evidence quotes real values (term 3222, leader
+  `raft-cluster-0`, 0 elections and step-downs, 0 peer RPC errors). One
+  control run is not an evaluation; it shows the loop works end to end on
+  Gemini.
 * **The Alertmanager receiver is not connected.** `agent/webhook.py` is
   built and unit-tested, but `monitoring/alertmanager.yml` does not send
   alerts to it, so no alert can start the agent.
@@ -216,6 +225,13 @@ above, which the word list missed. After the fix:
   hits);
 * a new read on the live cluster, while the cluster's own event list still
   held 2 StatefulSet deletes and 12 fault-container events, has 0 hits.
+
+`agent.leakcheck` skips `read_runbook` outputs and counts them. They are
+the static files in `agent/runbooks/`, identical in every run, and checked
+for forbidden references when the copy is built. Their generic advice ("a
+`tc` rule left behind", "NetworkPolicy") was a hit in control run `c2`.
+The scripted stand-in never read runbooks, so the replay did not show it.
+Left in, these hits would appear in every real run and hide a real leak.
 
 What the agent still sees is what a real failure would show too:
 readiness-probe failures, restarts with exit code 137, missing pods, peer

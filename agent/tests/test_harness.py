@@ -119,6 +119,9 @@ class LeakCheckTest(unittest.TestCase):
                      "output": "Created container chaos-1 image nicolaka/netshoot"},
                     {"kind": "tool", "name": "get_pod_logs", "input": {},
                      "output": "tc qdisc add dev eth0 root netem delay 200ms"},
+                    # static runbook text: skipped, not a hit
+                    {"kind": "tool", "name": "read_runbook", "input": {"name": "causes.md"},
+                     "output": "Find the source of the delay (a `tc` rule left behind)"},
                 ]:
                     f.write(json.dumps(rec) + "\n")
             hits = leakcheck.check(os.path.join(d, "transcript.jsonl"))
