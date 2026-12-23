@@ -21,6 +21,11 @@ human acts on its output.
   (outcome `api_error`, scored `no_answer`). The adapter is fixed, and the
   fake API server in the tests now rejects any role other than `user` and
   `model`, as the real API does.
+* **Suite `eval1` started and was stopped by the free-tier daily quota**
+  (2026-12-23). Controls `eval1-c1` and `eval1-c2` are valid and both
+  correct (`none`). `eval1-c3` hit the daily request limit after 3
+  requests and is marked `invalid`. It is not a miss, and it runs again
+  when the suite resumes. No drill has run yet.
 * **Control run `c2` after the fix** (2026-12-23,
   `python3 -m agent.harness control --label c2`): answered `none`, which
   is correct for a healthy cluster. 20 tool calls (the limit: its last 2
@@ -138,10 +143,24 @@ The rule, decided before any model run:
 **Free tier.** Google's pricing page lists `gemini-4-hydrogen` as "Free of
 charge" on the free tier. Its rate-limits page has **no row for
 `gemini-4-hydrogen`**: it gives no RPM, TPM or RPD for this model on any
-tier. It says that limits apply per project, not per key, that RPD resets
-at midnight Pacific time, and that the active limits are shown in AI
-Studio. The daily limit must therefore be read from AI Studio for the
-project before the suite. Costs are always computed at paid-tier prices,
+tier. It says that limits apply per project, not per key, and that RPD
+resets at midnight Pacific time. The API's own 429 responses on 2026-12-23
+gave the limits, for metric
+`generativelanguage.googleapis.com/generate_content_free_tier_requests`:
+
+* **5 requests per minute.** Run `eval1-c2` waited 56 s, the delay the API
+  asked for, and finished.
+* **20 requests per day.** Run `eval1-c3` stopped. The API asked for a
+  26,515 s wait, about 7.4 h, until midnight Pacific.
+
+The full messages are in those runs' `transcript.jsonl`. A run takes about
+5 requests (the three valid control runs took 5 each), so the free tier
+allows about 4 runs a day, and **a 24-run suite does not fit in one day:
+it needs about 6.** Waiting for the per-minute limit counts towards
+`time_to_diagnosis_s`. `backoff_s` records it separately, so latency
+without waiting is `time_to_diagnosis_s - backoff_s`. The daily-quota
+check worked as designed: the quota id named a per-day limit, so the run
+stopped without retrying. Costs are always computed at paid-tier prices,
 also on the free tier, so the $1 cap and the recorded costs mean the same
 thing whatever the tier.
 
