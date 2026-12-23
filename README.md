@@ -420,7 +420,7 @@ numbers depend on the host; the environment of every run is in its
 
 ## Diagnosis agent (Phase 3)
 
-A Claude-based agent ([agent/](agent/)) that reads pods, pod logs, events
+A language-model agent ([agent/](agent/)) that reads pods, pod logs, events
 and Prometheus, plus its own copy of the runbooks, and names the cause of
 an incident (C1 to C7, `none` or `unknown`) for a human to act on. It runs
 as a ServiceAccount that has only `get` and `list` on pods, pods/log and
@@ -428,12 +428,17 @@ events, which is checked before every run. It has a hard $1 cost cap and
 20 tool calls per run. Its diagnoses are scored mechanically against the
 fault each chaos run recorded, and control runs on a healthy cluster count
 false positives. Logs are untrusted input to the model; the read-only
-access is what limits the damage if a log line ever steers it.
+access is what limits the damage if a log line ever steers it. The model
+is configuration: Gemini (`gemini-4-hydrogen`) by default, or Claude
+(`AGENT_PROVIDER=anthropic`), through one shared loop with one adapter per
+provider.
 
 **Status:** built and unit-tested (no network, no key). Its tools have been
 run live against the cluster through an offline stand-in for the model.
-**The evaluation has not run**, so there are no accuracy numbers, and **the
-Alertmanager receiver is not connected** to Alertmanager. Design, access, scoring, prices and commands:
+**The evaluation has not run** on either provider, so there are no accuracy
+numbers, and **the Alertmanager receiver is not connected** to
+Alertmanager. Design, access, providers, the quota rule, scoring, prices
+and commands:
 [docs/agent.md](docs/agent.md).
 
 ## Layout
