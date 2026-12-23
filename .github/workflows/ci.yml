@@ -98,7 +98,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-      - name: install the pinned SDK
+      - name: install the pinned SDKs
         run: pip install -r agent/requirements.txt
       - name: runbook copy is current and clean
         run: python -m agent.build_runbooks --check

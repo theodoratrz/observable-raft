@@ -1,8 +1,15 @@
 """Run one diagnosis.
 
-    export ANTHROPIC_API_KEY=...            # in your own shell
+    export GEMINI_API_KEY=...               # in your own shell (default provider)
     kubectl apply -f agent/k8s/rbac.yaml    # once
     python3 -m agent.cli diagnose --out results/agent/manual-1
+
+Provider and model: AGENT_PROVIDER (gemini|anthropic, default gemini) and
+AGENT_MODEL (default gemini-4-hydrogen, or claude-opus-5-5 for anthropic),
+overridden by --provider and --model. Only the selected provider's key is
+needed (GEMINI_API_KEY or ANTHROPIC_API_KEY). An unknown provider, a model
+without a price or a missing key stops the command before it touches the
+cluster.
 
 The command takes no information about any injected fault: the only input
 is the trigger (a health-check request, or an Alertmanager payload with
@@ -11,8 +18,9 @@ ServiceAccount is exactly read-only and that its kubeconfig authenticates
 as that account; it refuses to run otherwise.
 
 --offline-smoke replaces the model with a fixed script (one call to every
-tool, logs of every pod, then "unknown") to test the plumbing against the live cluster without an
-API key or any spend. Its output is marked model "offline-smoke".
+tool, logs of every pod, then "unknown") to test the plumbing against the
+live cluster without an API key or any spend. Its output is marked
+provider "offline", model "offline-smoke".
 """
 
 import argparse
@@ -23,9 +31,7 @@ import subprocess
 import sys
 import time
 import urllib.request
-from types import SimpleNamespace as NS
-
-from agent import loop, rbac_check
+from agent import loop, providers, rbac_check
 from agent.redact import Redactor, scan
 from agent.tools import Tools
 
@@ -45,48 +51,12 @@ def port_forward(port):
     raise RuntimeError("Prometheus port-forward did not become ready")
 
 
-class OfflineSmokeClient:
-    """Stands in for the API: two read-only tool calls, then 'unknown'. No network."""
-
-    def __init__(self):
-        self.turn = 0
-        self.messages = NS(create=self.create)
-        self.beta = NS(messages=NS(create=lambda **kw: self.create(**kw)))
-
-    def create(self, **kw):
-        self.turn += 1
-        u = {"input_tokens": 0, "cache_creation_input_tokens": 0,
-             "cache_read_input_tokens": 0, "output_tokens": 0}
-        if self.turn == 1:
-            # Everything the tools can show: every pod's logs (current and
-            # previous container), events, pod status, and Prometheus series.
-            calls = [("list_pods", {}), ("list_events", {"since_seconds": 3600})]
-            for pod in ("raft-cluster-0", "raft-cluster-1", "raft-cluster-2"):
-                calls.append(("get_pod_logs", {"pod": pod, "since_seconds": 900,
-                                               "max_lines": 300}))
-                calls.append(("get_pod_logs", {"pod": pod, "since_seconds": 3600,
-                                               "previous": True, "max_lines": 300}))
-            calls += [
-                ("prometheus_query", {"query": 'ALERTS'}),
-                ("prometheus_query", {"query": 'group by (__name__, job, instance) '
-                                               '({__name__=~".+"})'}),
-                ("prometheus_query", {"query": 'count by (__name__) ({__name__=~".+"})'}),
-                ("prometheus_query_range", {"query": 'raft_current_term',
-                                            "lookback_minutes": 15, "step_seconds": 15}),
-            ]
-            content = [{"type": "tool_use", "id": f"s{i}", "name": n, "input": a}
-                       for i, (n, a) in enumerate(calls)]
-            return NS(content=content, stop_reason="tool_use", usage=u, model="offline-smoke")
-        d = {"cause_id": "unknown", "nodes": [], "summary": "offline smoke test, no model",
-             "evidence": [], "confidence": "low", "suggested_human_actions": []}
-        return NS(content=[{"type": "tool_use", "id": "submit", "name": "submit_diagnosis",
-                            "input": d}], stop_reason="tool_use", usage=u, model="offline-smoke")
-
-
 def diagnose(args):
-    if not args.offline_smoke and not os.environ.get("ANTHROPIC_API_KEY"):
-        print("ANTHROPIC_API_KEY is not set. Set it in your own shell and run again.",
-              file=sys.stderr)
+    try:
+        provider, model = providers.check(args.provider, args.model, args.effort,
+                                          offline=args.offline_smoke)
+    except providers.ConfigError as e:
+        print(f"refusing to run: {e}", file=sys.stderr)
         return 2
     problems = rbac_check.check_rights()
     if problems:
@@ -120,13 +90,10 @@ def diagnose(args):
             trigger = loop.alert_trigger(now, alerts)
         else:
             trigger = loop.drill_trigger(now)
-        if args.offline_smoke:
-            client, model = OfflineSmokeClient(), "offline-smoke"
-        else:
-            import anthropic  # only needed for real runs
-            client, model = anthropic.Anthropic(max_retries=2), args.model
+        client = providers.make_client(provider)
         result = loop.run_agent(
-            client, tools, trigger, model=model, effort=args.effort, cost_cap=args.cost_cap,
+            client, tools, trigger, provider=provider, model=model, effort=args.effort,
+            cost_cap=args.cost_cap,
             max_tool_calls=args.max_tool_calls, fallbacks=not args.no_fallbacks,
             transcript_path=os.path.join(args.out, "transcript.jsonl"), redactor=redactor)
         result["trigger"] = {"kind": "alert" if args.alert_file else "drill", "at": now,
@@ -146,9 +113,10 @@ def diagnose(args):
             print(f"SECRET FOUND: {kind} in {f}", file=sys.stderr)
         return 4
     d = result["diagnosis"]
-    print(f"{result['outcome']}: {d['cause_id'] if d else '-'} "
-          f"{','.join(d['nodes']) if d else ''} | {result['tool_calls']} tool calls | "
-          f"${result['cost_usd']:.3f} | {result['elapsed_s']}s")
+    print(f"{result['outcome']}{' (INVALID: quota/capacity)' if result['invalid'] else ''}: "
+          f"{d['cause_id'] if d else '-'} {','.join(d['nodes']) if d else ''} | "
+          f"{provider}/{model} | {result['tool_calls']} tool calls | "
+          f"${result['cost_usd']:.3f} | {result['elapsed_s']}s | {result['retries']} retries")
     return 0
 
 
@@ -161,8 +129,12 @@ def main(argv=None):
     d.add_argument("--prom-port", type=int, default=19190,
                    help="port for the port-forward this command opens if --prom-url is unset")
     d.add_argument("--alert-file", help="Alertmanager webhook payload (JSON) as the trigger")
-    d.add_argument("--model", default=loop.DEFAULT_MODEL)
-    d.add_argument("--effort", default="high", choices=["low", "medium", "high", "xhigh", "max"])
+    d.add_argument("--provider", help="gemini or anthropic (default: $AGENT_PROVIDER, "
+                                      f"else {providers.DEFAULT_PROVIDER})")
+    d.add_argument("--model", help="model id (default: $AGENT_MODEL, else the provider's "
+                                   "default); must have a price in agent/pricing.py")
+    d.add_argument("--effort", default="high",
+                   help="thinking effort: low, medium, high, xhigh (and max on anthropic)")
     d.add_argument("--cost-cap", type=float, default=loop.DEFAULT_COST_CAP_USD)
     d.add_argument("--max-tool-calls", type=int, default=loop.MAX_TOOL_CALLS)
     d.add_argument("--no-fallbacks", action="store_true",

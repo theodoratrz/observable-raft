@@ -1,6 +1,6 @@
 """Alertmanager webhook receiver: start one diagnosis per page.
 
-    export ANTHROPIC_API_KEY=...
+    export GEMINI_API_KEY=...                  # or AGENT_PROVIDER=anthropic + ANTHROPIC_API_KEY
     python3 -m agent.webhook --port 18090      # listens on 127.0.0.1 only
 
 POST an Alertmanager webhook payload to /alert. A diagnosis starts when the
@@ -25,6 +25,7 @@ import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
+from agent import providers
 from agent.harness import RESULTS, ROOT, stamp
 
 TRIGGERS = {
@@ -131,10 +132,12 @@ def main(argv=None):
     ap.add_argument("--cooldown", type=int, default=900)
     ap.add_argument("--max-runs-per-day", type=int, default=10)
     args = ap.parse_args(argv)
-    if not os.environ.get("ANTHROPIC_API_KEY"):
-        print("ANTHROPIC_API_KEY is not set. Set it in your own shell and run again.",
-              file=sys.stderr)
+    try:
+        provider, model = providers.check()  # AGENT_PROVIDER / AGENT_MODEL, and the key
+    except providers.ConfigError as e:
+        print(f"refusing to run: {e}", file=sys.stderr)
         return 2
+    print(f"provider {provider}, model {model}", flush=True)
     gate = Gate(args.cooldown, args.max_runs_per_day)
     server = ThreadingHTTPServer((args.host, args.port), make_handler(gate))
     print(f"listening on {args.host}:{args.port}/alert", flush=True)

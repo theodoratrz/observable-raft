@@ -1,9 +1,11 @@
 """Keep credentials out of everything the agent writes.
 
 Everything the agent writes (run records, transcripts) goes through
-Redactor.redact. scan() checks files afterwards for the Anthropic key from
-the environment, any Anthropic-style key and Kubernetes service-account
-tokens; the harness runs it after every run and fails the run on a hit.
+Redactor.redact. scan() checks files afterwards for every provider key in
+the environment (ANTHROPIC_API_KEY, ANTHROPIC_AUTH_TOKEN, GEMINI_API_KEY,
+GOOGLE_API_KEY), any Anthropic-style or Google-style API key and Kubernetes
+service-account tokens; the harness runs it after every run and fails the
+run on a hit.
 
     python3 -m agent.redact scan results/agent     # exit 1 on any hit
 """
@@ -12,8 +14,12 @@ import os
 import re
 import sys
 
+from agent.providers import SECRET_ENV
+
 PATTERNS = {
     "anthropic_key": re.compile(r"sk-ant-[A-Za-z0-9_\-]{8,}"),
+    # Google API keys (Gemini keys from AI Studio): "AIza" + 35 characters.
+    "google_api_key": re.compile(r"AIza[0-9A-Za-z_\-]{35}"),
     # Service-account tokens are JWTs: three base64url parts, header first.
     "jwt": re.compile(r"eyJ[A-Za-z0-9_\-]{8,}\.[A-Za-z0-9_\-]{8,}\.[A-Za-z0-9_\-]{8,}"),
 }
@@ -22,7 +28,7 @@ MASK = "[REDACTED]"
 
 def env_secrets():
     return [v for k, v in os.environ.items()
-            if k in ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN") and v]
+            if k in SECRET_ENV and v]
 
 
 class Redactor:

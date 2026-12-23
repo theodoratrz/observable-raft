@@ -19,6 +19,8 @@ import os
 import subprocess
 import tempfile
 
+from agent.providers import SECRET_ENV
+
 NAMESPACE = "raft-system"
 SERVICE_ACCOUNT = "raft-diagnoser"
 SA_USER = f"system:serviceaccount:{NAMESPACE}:{SERVICE_ACCOUNT}"
@@ -71,8 +73,10 @@ def kubectl_run(argv, env=None):
 
 
 def scrubbed_env():
-    """The environment for child processes, without Anthropic credentials."""
-    return {k: v for k, v in os.environ.items() if not k.startswith("ANTHROPIC_")}
+    """The environment for child processes (kubectl, chaos.sh), without any
+    model-provider credential."""
+    return {k: v for k, v in os.environ.items()
+            if not k.startswith(("ANTHROPIC_", "GEMINI_")) and k not in SECRET_ENV}
 
 
 def can_i(run, verb, resource, namespace):

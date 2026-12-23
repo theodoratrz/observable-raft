@@ -95,7 +95,8 @@ class ScoreTest(unittest.TestCase):
             rows = [(n, sc.score_dir(os.path.join(d, n)), []) for n in ("a", "b")]
             self.assertTrue(os.path.exists(os.path.join(d, "a", "score.json")))
             text = sc.table(rows)
-            self.assertIn("2 runs: 1 correct, false positives 1/1 control runs", text)
+            self.assertIn("anthropic/claude-opus-5-5: 2 valid runs (0 invalid, not counted): "
+                          "1 correct, false positives 1/1 control runs", text)
             self.assertIn("wrong (FP)", text)
 
 

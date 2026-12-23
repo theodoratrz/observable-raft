@@ -53,7 +53,8 @@ class SeparationTest(unittest.TestCase):
     def test_diagnose_takes_no_fault_information(self):
         ap_src = inspect.getsource(cli.main)
         opts = set(re.findall(r'add_argument\("(--[a-z-]+)"', ap_src))
-        self.assertEqual(opts, {"--out", "--prom-url", "--prom-port", "--alert-file", "--model",
+        self.assertEqual(opts, {"--out", "--prom-url", "--prom-port", "--alert-file",
+                                "--provider", "--model",
                                 "--effort", "--cost-cap", "--max-tool-calls", "--no-fallbacks",
                                 "--offline-smoke"})
 

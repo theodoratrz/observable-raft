@@ -1,9 +1,15 @@
 """Evaluation harness: control runs and chaos drills, scored mechanically.
 
-    export ANTHROPIC_API_KEY=...                        # your shell
+    export GEMINI_API_KEY=...                           # your shell
     python3 -m agent.harness control --label c1         # healthy cluster
     python3 -m agent.harness drill kill-leader --label r1
     python3 -m agent.harness suite --label eval1        # 3 controls, then 7 x 3 drills
+
+Provider and model come from AGENT_PROVIDER / AGENT_MODEL or --provider /
+--model (default gemini, gemini-4-hydrogen) and are checked, with the key,
+before the port-forward and before any injection. Every agent process is
+given --provider and --model explicitly, so a change to the environment
+during a suite cannot change the model.
 
 A drill starts scripts/chaos.sh in the background, waits for the fault to
 be in place (the `injected` marker), waits --trigger-after seconds more and
@@ -18,7 +24,15 @@ Before every run the harness waits until the cluster is quiet (all three
 nodes up, a leader, no term change and no firing alert in the last 10
 minutes) and refuses to start with iCloud-evicted files in the repository.
 A suite stops before a run if the spend so far plus one more run's cap
-would pass --suite-cap. Runs use --no-fallbacks unless --fallbacks is
+would pass --suite-cap.
+
+Quota and resume. A run that quota or capacity stopped (outcome "quota" or
+"unavailable") is scored "invalid", not as a miss; the suite stops there.
+Run the same suite command again (after the quota resets) and it resumes:
+results/agent/suite-<label>.json records the suite's provider, model and
+effort, runs with a valid score are skipped, invalid ones are run again,
+and the harness refuses to continue with a different provider, model or
+effort. The spend of earlier invocations counts towards --suite-cap. Runs use --no-fallbacks unless --fallbacks is
 given, so every request is answered by the model under test.
 
 --offline-smoke runs the scripted stand-in instead of the model, during
@@ -44,8 +58,8 @@ import time
 import urllib.parse
 import urllib.request
 
-from agent import cli, rbac_check, score
-from agent.loop import DEFAULT_COST_CAP_USD, DEFAULT_MODEL
+from agent import cli, providers, rbac_check, score
+from agent.loop import DEFAULT_COST_CAP_USD
 from agent.redact import scan
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
@@ -116,13 +130,15 @@ def alerts_fired(prom, start, end):
 # Evaluation setting: no server-side refusal fallback, so every request in
 # every run is answered by the one model under test. A refusal ends the run
 # (outcome "refusal", scored no_answer). --fallbacks turns it back on.
-OPTIONS = {"fallbacks": False, "offline_smoke": False}
+OPTIONS = {"fallbacks": False, "offline_smoke": False, "provider": None}
 
 
 def run_agent_process(out_dir, prom, model, effort):
-    env = dict(os.environ)  # the agent needs ANTHROPIC_API_KEY; chaos.sh never gets it
+    env = dict(os.environ)  # the agent needs its provider's key; chaos.sh never gets it
     cmd = [sys.executable, "-m", "agent.cli", "diagnose", "--out", out_dir, "--prom-url", prom,
-           "--model", model, "--effort", effort]
+           "--effort", effort]
+    if not OPTIONS["offline_smoke"]:
+        cmd += ["--provider", OPTIONS["provider"], "--model", model]
     if not OPTIONS["fallbacks"]:
         cmd.append("--no-fallbacks")
     if OPTIONS["offline_smoke"]:
@@ -229,18 +245,57 @@ def build_plan(args):
 
 
 def spent(paths):
-    total = 0.0
-    for p in paths:
-        try:
-            total += json.load(open(os.path.join(p, "run.json"))).get("cost_usd") or 0
-        except (OSError, ValueError):
-            pass
-    return total
+    return sum((read_json(os.path.join(p, "run.json")) or {}).get("cost_usd") or 0
+               for p in paths)
+
+
+def read_json(path):
+    try:
+        with open(path) as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return None
+
+
+def suite_state(label, plan, provider, model, effort, results=None):
+    """Checks a suite can be (re)started with this provider/model/effort.
+
+    Returns (manifest_path, manifest, done, earlier_dirs): `done` holds the
+    plan entries that already have a valid score, `earlier_dirs` every run
+    directory of this suite so far (their spend counts towards the cap).
+    Raises RuntimeError on any mismatch."""
+    results = results or RESULTS
+    path = os.path.join(results, f"suite-{label}.json")
+    want = {"label": label, "provider": provider, "model": model, "effort": effort}
+    manifest = read_json(path)
+    if manifest is not None:
+        for k in ("provider", "model", "effort"):
+            if manifest.get(k) != want[k]:
+                raise RuntimeError(
+                    f"suite {label} was started with {k}={manifest.get(k)!r}; refusing to "
+                    f"continue with {want[k]!r}. Use a new --label for a different {k}.")
+    else:
+        manifest = {**want, "created": time.time(), "plan": plan}
+    done, earlier = set(), []
+    for scen, lbl in plan:
+        for d in sorted(glob.glob(os.path.join(results, f"*-{scen}-{lbl}"))):
+            earlier.append(d)
+            run = read_json(os.path.join(d, "run.json")) or {}
+            got = (score.provider_of(run), run.get("model"))
+            if run and got != (provider, model):
+                raise RuntimeError(f"{d} was run with {got[0]}/{got[1]}, not "
+                                   f"{provider}/{model}; refusing to mix them in one suite")
+            sc = read_json(os.path.join(d, "score.json"))
+            if sc and sc.get("verdict") != "invalid":
+                done.add((scen, lbl))
+    return path, manifest, done, earlier
 
 
 def main(argv=None):
     ap = argparse.ArgumentParser(prog="python3 -m agent.harness")
-    ap.add_argument("--model", default=DEFAULT_MODEL)
+    ap.add_argument("--provider", help="gemini or anthropic (default: $AGENT_PROVIDER, "
+                                       f"else {providers.DEFAULT_PROVIDER})")
+    ap.add_argument("--model", help="default: $AGENT_MODEL, else the provider's default")
     ap.add_argument("--effort", default="high")
     ap.add_argument("--fallbacks", action="store_true",
                     help="send the server-side refusal fallback (off in the evaluation)")
@@ -266,33 +321,65 @@ def main(argv=None):
     OPTIONS["fallbacks"] = args.fallbacks
     OPTIONS["offline_smoke"] = args.offline_smoke
 
-    if not args.offline_smoke and not os.environ.get("ANTHROPIC_API_KEY"):
-        print("ANTHROPIC_API_KEY is not set. Set it in your own shell and run again.",
-              file=sys.stderr)
+    # Configuration first: nothing below runs on an unknown provider, an
+    # unpriced model or a missing key.
+    try:
+        provider, model = providers.check(args.provider, args.model, args.effort,
+                                          offline=args.offline_smoke)
+    except providers.ConfigError as e:
+        print(f"refusing to run: {e}", file=sys.stderr)
         return 2
+    OPTIONS["provider"] = provider
+    plan = build_plan(args)
     os.makedirs(RESULTS, exist_ok=True)
+    earlier, skip, manifest_path = [], set(), None
+    if args.cmd == "suite":
+        try:
+            manifest_path, manifest, skip, earlier = suite_state(
+                args.label, plan, provider, model, args.effort)
+        except RuntimeError as e:
+            print(f"refusing to run: {e}", file=sys.stderr)
+            return 2
+        with open(manifest_path, "w") as f:
+            json.dump(manifest, f, indent=2)
+        if skip:
+            print(f"resuming suite {args.label}: {len(skip)} of {len(plan)} runs already "
+                  f"have a valid score", flush=True)
+    print(f"provider {provider}, model {model}, effort {args.effort}", flush=True)
     pf = cli.port_forward(HARNESS_PROM_PORT)
     prom = f"http://127.0.0.1:{HARNESS_PROM_PORT}"
     done = []
     try:
-        for scen, label in build_plan(args):
-            if args.cmd == "suite" and spent(done) + DEFAULT_COST_CAP_USD > args.suite_cap:
-                print(f"suite cap: ${spent(done):.2f} spent; stopping before {scen} {label}")
+        for scen, label in plan:
+            if (scen, label) in skip:
+                continue
+            if args.cmd == "suite" and \
+                    spent(earlier + done) + DEFAULT_COST_CAP_USD > args.suite_cap:
+                print(f"suite cap: ${spent(earlier + done):.2f} spent; stopping before "
+                      f"{scen} {label}")
                 break
             if scen == "control":
-                out, sc = control(label, prom, args.model, args.effort)
+                out, sc = control(label, prom, model, args.effort)
             else:
-                out, sc = drill(scen, label, prom, args.model, args.effort,
+                out, sc = drill(scen, label, prom, model, args.effort,
                                 getattr(args, "trigger_after", 20.0))
             done.append(out)
             print(f"{os.path.basename(out)}: {sc['verdict']} (diagnosed {sc['cause']} "
                   f"{sc['nodes']}, expected {sc['expected_causes']} {sc['expected_nodes']}) "
-                  f"${sc['cost_usd'] or 0:.3f}", flush=True)
+                  f"${sc['cost_usd'] or 0:.3f} retries {sc.get('retries', 0)}", flush=True)
+            if sc["verdict"] == "invalid":
+                print(f"stopping: {scen} {label} could not finish ({sc['outcome']}: quota or "
+                      "capacity). It is marked invalid, not a miss. Run the same command "
+                      "again to resume once the quota has reset.", flush=True)
+                break
     finally:
         pf.terminate()
-    if done:
+    shown = sorted(set(earlier + done)) if args.cmd == "suite" else done
+    if shown:
         rows = []
-        for out in done:
+        for out in shown:
+            if not os.path.exists(os.path.join(out, "score.json")):
+                continue
             alerts = json.load(open(os.path.join(out, "alerts.json"))).get("fired", [])
             rows.append((os.path.basename(out), json.load(open(os.path.join(out, "score.json"))),
                          alerts))

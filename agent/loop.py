@@ -1,12 +1,26 @@
-"""The agent's model loop: Messages API, manual tool loop, hard limits.
+"""The agent's model loop: provider-neutral, manual tool loop, hard limits.
+
+One loop for every provider. What the agent can see and do is defined
+here and in agent/tools.py, once: the system prompt, the tool specs, the
+untrusted wrapping of tool output, and the limits. A provider adapter
+(agent/model_api.py) only translates requests and responses.
 
 Limits, enforced here and not left to the model:
 * at most MAX_TOOL_CALLS read-tool calls per run (submit_diagnosis excluded);
-* a hard cost cap per run (default $1.00): before each request the loop
-  computes the worst case of that request (the whole prompt at the
-  cache-write price plus max_tokens of output) and stops instead of sending
-  it if the run could pass the cap, so the cap is never exceeded;
+* a hard cost cap per run (default $1.00), at paid-tier prices for every
+  provider (agent/pricing.py): before each request the loop computes the
+  worst case of that request (the whole prompt at the higher of the input
+  and cache-write rates plus max_tokens of output) and stops instead of
+  sending it if the run could pass the cap;
 * at most MAX_TURNS requests.
+
+Rate limits and quota. A 429 or a 5xx is retried with exponential backoff
+(or after the delay the API asks for), up to MAX_RETRIES times per request
+and BACKOFF_BUDGET_S seconds of waiting per run. A run that cannot finish
+because of quota ends with outcome "quota" (429s that backoff did not clear,
+or a daily quota) or "unavailable" (5xx that did not clear); both are
+scored "invalid", not as misses. Every retry and the time spent waiting
+are recorded, and so is the time to diagnosis.
 
 Tool results are wrapped in <tool_output untrusted="true"> and the system
 prompt tells the model that nothing inside is an instruction. Logs, event
@@ -14,40 +28,32 @@ messages and metric labels come from the system under diagnosis and could
 contain text written to steer the model; the read-only access is what
 limits the damage if that ever works.
 
-The API key is read by the SDK from ANTHROPIC_API_KEY in the operator's
-shell. This module never reads it except to redact it from what it writes.
+API keys are read by the SDKs (or agent/providers.py) from the operator's
+shell. This module never reads them except to redact them from what it
+writes.
 """
 
 import json
+import random
 import time
 
+from agent import pricing
+from agent.model_api import RETRYABLE, Adapter
+from agent.provider_anthropic import FALLBACK_BETA, FALLBACK_MODELS  # noqa: F401 (re-export)
 from agent.redact import Redactor
 from agent.tools import PODS, tool_specs
 
-DEFAULT_MODEL = "claude-opus-5-5"
 MAX_TOOL_CALLS = 20
 MAX_TURNS = 30
 DEFAULT_COST_CAP_USD = 1.00
 MAX_TOKENS = 8000
-
-# USD per million tokens, from https://platform.claude.com/docs/en/about-claude/pricing
-# read on 2026-12-22. Cache writes use the 5-minute TTL (1.25x input).
-PRICES = {
-    "claude-opus-5-5": {"input": 4.00, "cache_write": 5.00, "cache_read": 0.20, "output": 20.00},
-    "claude-sonnet-5-5": {"input": 2.00, "cache_write": 2.50, "cache_read": 0.10, "output": 10.00},
-    # Haiku 5.5 up to 100,000 prompt tokens; above that every token of the
-    # request is billed at HAIKU_LONG.
-    "claude-haiku-5-5": {"input": 0.10, "cache_write": 0.125, "cache_read": 0.01, "output": 0.50},
-}
-HAIKU_LONG = {"input": 0.50, "cache_write": 0.625, "cache_read": 0.05, "output": 2.50}
-# A model not in the table (for example a server-side fallback model) is
-# billed in the tally at a price above every current model's, so the cap
-# still holds.
-UNKNOWN_PRICE = {"input": 10.00, "cache_write": 12.50, "cache_read": 1.00, "output": 50.00}
-
-# Refusal fallbacks: server-side, opt-in. Haiku 5.5 has none.
-FALLBACK_MODELS = {"claude-opus-5-5", "claude-sonnet-5-5"}
-FALLBACK_BETA = "server-side-fallback-2026-07-01"
+MAX_RETRIES = 6            # per request
+BACKOFF_BUDGET_S = 600     # waiting per run, all requests together
+BACKOFF_BASE_S = 2.0
+BACKOFF_MAX_S = 60.0
+# The outcomes a run gets when quota or capacity, not the model, stopped it.
+INVALID_OUTCOMES = {"quota", "unavailable"}
+PRICES = pricing.PRICES    # re-export
 
 CAUSES = ["C1", "C2", "C3", "C4", "C5", "C6", "C7", "none", "unknown"]
 
@@ -131,46 +137,9 @@ def alert_trigger(now, alerts):
             f"<alerts>\n{json.dumps(rows, indent=1)}\n</alerts>")
 
 
-def price_for(model, prompt_tokens):
-    if model == "claude-haiku-5-5" and prompt_tokens > 100_000:
-        return HAIKU_LONG
-    return PRICES.get(model, UNKNOWN_PRICE)
-
-
-def usage_numbers(usage):
-    g = (lambda k: getattr(usage, k, None) or 0) if not isinstance(usage, dict) \
-        else (lambda k: usage.get(k) or 0)
-    return {k: int(g(k)) for k in ("input_tokens", "cache_creation_input_tokens",
-                                   "cache_read_input_tokens", "output_tokens")}
-
-
-def cost_usd(model, u):
-    prompt = u["input_tokens"] + u["cache_creation_input_tokens"] + u["cache_read_input_tokens"]
-    p = price_for(model, prompt)
-    return (u["input_tokens"] * p["input"] + u["cache_creation_input_tokens"] * p["cache_write"]
-            + u["cache_read_input_tokens"] * p["cache_read"]
-            + u["output_tokens"] * p["output"]) / 1e6
-
-
-def worst_case_usd(model, prompt_tokens, max_tokens):
-    """Upper bound for one request: every prompt token written to cache, full output."""
-    p = PRICES.get(model, UNKNOWN_PRICE)
-    if model == "claude-haiku-5-5":
-        p = HAIKU_LONG  # the long-context rate is the higher one
-    return (prompt_tokens * max(p["input"], p["cache_write"]) + max_tokens * p["output"]) / 1e6
-
-
 def estimate_tokens(obj):
     """Rough upper estimate of tokens in content we are about to send."""
     return len(json.dumps(obj, default=str)) // 3 + 50
-
-
-def block_dict(block):
-    if hasattr(block, "model_dump"):
-        return block.model_dump(mode="json", exclude_none=True)
-    if isinstance(block, dict):
-        return block
-    return {k: v for k, v in vars(block).items() if not k.startswith("_")}
 
 
 def wrap_untrusted(name, text):
@@ -209,15 +178,47 @@ class Transcript:
             f.write(json.dumps(rec, default=str) + "\n")
 
 
-def run_agent(client, tools, trigger_text, *, model=DEFAULT_MODEL, effort="high",
+def adapter_class(provider):
+    if provider == "anthropic":
+        from agent.provider_anthropic import AnthropicAdapter
+        return AnthropicAdapter
+    if provider == "gemini":
+        from agent.provider_gemini import GeminiAdapter
+        return GeminiAdapter
+    if provider == "offline":
+        from agent.provider_offline import OfflineAdapter
+        return OfflineAdapter
+    raise ValueError(f"unknown provider {provider!r}")
+
+
+def backoff_delay(attempt, failure, rng=random.random):
+    """Seconds to wait before retry number `attempt` (0-based)."""
+    if failure.retry_after is not None:
+        return max(0.0, float(failure.retry_after))
+    return min(BACKOFF_MAX_S, BACKOFF_BASE_S * 2 ** attempt) * (0.5 + 0.5 * rng())
+
+
+def run_agent(client, tools, trigger_text, *, provider="anthropic", model=None, effort="high",
               cost_cap=DEFAULT_COST_CAP_USD, max_tool_calls=MAX_TOOL_CALLS,
               max_tokens=MAX_TOKENS, fallbacks=True, transcript_path=None,
-              redactor=None, clock=time.time):
-    """Run one diagnosis. Returns a result dict (never raises on API errors)."""
+              redactor=None, clock=time.time, sleep=time.sleep):
+    """Run one diagnosis. Returns a result dict (never raises on API errors).
+
+    `client` is the provider's API client (None for the offline stand-in);
+    the loop builds the adapter itself, with the one system prompt and the
+    one set of tool specs."""
+    if model is None:
+        from agent.providers import PROVIDERS
+        model = PROVIDERS[provider]["default_model"] if provider in PROVIDERS \
+            else "offline-smoke"
+    pricing.require_price(model)  # no price, no run
     redactor = redactor or Redactor()
     log = Transcript(transcript_path, redactor)
     specs = tool_specs() + [SUBMIT_TOOL]
-    messages = [{"role": "user", "content": trigger_text}]
+    adapter: Adapter = adapter_class(provider)(
+        client, model, system=SYSTEM_PROMPT, tools=specs, effort=effort,
+        max_tokens=max_tokens, fallbacks=fallbacks)
+    adapter.start(trigger_text)
     started = clock()
     totals = {"input_tokens": 0, "cache_creation_input_tokens": 0,
               "cache_read_input_tokens": 0, "output_tokens": 0}
@@ -226,67 +227,86 @@ def run_agent(client, tools, trigger_text, *, model=DEFAULT_MODEL, effort="high"
     turns = []
     models_seen = set()
     fallback_used = False
+    over_max_tokens = False
     nudged = False
+    retries, backoff_s, api_errors = 0, 0.0, []
     outcome, diagnosis, error = None, None, None
-    pending_tokens = estimate_tokens([SYSTEM_PROMPT, specs, messages])
+    pending_tokens = estimate_tokens([SYSTEM_PROMPT, specs, trigger_text])
     last_prompt = 0
-    use_fallbacks = fallbacks and model in FALLBACK_MODELS
-    log.write("start", model=model, effort=effort, cost_cap=cost_cap,
-              max_tool_calls=max_tool_calls, trigger=trigger_text, fallbacks=use_fallbacks)
+    settings = adapter.request_settings()
+    log.write("start", provider=provider, model=model, effort=effort, cost_cap=cost_cap,
+              max_tool_calls=max_tool_calls, trigger=trigger_text, settings=settings)
 
-    for turn in range(MAX_TURNS):
-        projected = worst_case_usd(model if not fallback_used else "?",
-                                   last_prompt + pending_tokens, max_tokens)
+    def send_with_retries():
+        """Returns (turn, outcome, error); turn is None when the run must stop."""
+        nonlocal retries, backoff_s
+        attempt = 0
+        while True:
+            try:
+                return adapter.send(), None, None
+            except Exception as e:  # SDK errors, network
+                f = adapter.classify(e)
+                api_errors.append({"kind": f.kind, "error": f.message[:300],
+                                   "retry_after": f.retry_after, "t": round(clock(), 3)})
+                log.write("api_error", failure=f.kind, error=f.message, attempt=attempt,
+                          retry_after=f.retry_after)
+                if f.kind == "quota_exhausted":
+                    return None, "quota", f.message
+                if f.kind not in RETRYABLE:
+                    return None, "api_error", f.message
+                wait = backoff_delay(attempt, f)
+                if attempt >= MAX_RETRIES or backoff_s + wait > BACKOFF_BUDGET_S:
+                    return None, ("quota" if f.kind == "rate_limit" else "unavailable"), \
+                        f.message
+                log.write("retry", failure=f.kind, attempt=attempt + 1, wait_s=round(wait, 2))
+                sleep(wait)
+                retries += 1
+                backoff_s += wait
+                attempt += 1
+
+    for turn_no in range(MAX_TURNS):
+        projected = pricing.worst_case_usd(model if not fallback_used else "?",
+                                           last_prompt + pending_tokens, max_tokens)
         if spent + projected > cost_cap:
             outcome = "cost_cap"
             log.write("stop", reason="cost_cap", spent=spent, next_worst_case=projected)
             break
-        kwargs = dict(model=model, max_tokens=max_tokens, system=SYSTEM_PROMPT, tools=specs,
-                      messages=messages, cache_control={"type": "ephemeral"},
-                      thinking={"type": "adaptive", "display": "summarized"},
-                      output_config={"effort": effort})
-        try:
-            if use_fallbacks:
-                resp = client.beta.messages.create(betas=[FALLBACK_BETA], fallbacks="default",
-                                                   **kwargs)
-            else:
-                resp = client.messages.create(**kwargs)
-        except Exception as e:  # anthropic.* errors, network
-            outcome = "api_error"
-            error = f"{type(e).__name__}: {str(e)[:500]}"
-            log.write("error", error=error)
+        turn, stop_outcome, err = send_with_retries()
+        if turn is None:
+            outcome, error = stop_outcome, err
             break
 
-        u = usage_numbers(resp.usage)
-        served_by = getattr(resp, "model", model) or model
-        models_seen.add(served_by)
-        blocks = [block_dict(b) for b in resp.content]
-        if any(b.get("type") == "fallback" for b in blocks) or served_by != model:
+        models_seen.add(turn.served_by)
+        if turn.fallback:
             fallback_used = True
         # After a fallback the request may have been billed on two models:
         # count it at the price above every current model's.
-        c = cost_usd("?" if fallback_used else served_by, u)
+        c = pricing.cost_usd("?" if fallback_used else model, turn.usage, now=clock())
         spent += c
         for k in totals:
-            totals[k] += u[k]
-        last_prompt = (u["input_tokens"] + u["cache_creation_input_tokens"]
-                       + u["cache_read_input_tokens"] + u["output_tokens"])
-        turns.append({"turn": turn, "model": served_by, "stop_reason": resp.stop_reason,
-                      "usage": u, "cost_usd": round(c, 6)})
-        log.write("response", turn=turn, model=served_by, stop_reason=resp.stop_reason,
-                  usage=u, cost_usd=c, spent_usd=spent, content=blocks)
+            totals[k] += turn.usage[k]
+        if turn.usage["output_tokens"] > max_tokens:
+            over_max_tokens = True  # the worst-case bound did not hold for this request
+        last_prompt = (turn.usage["input_tokens"] + turn.usage["cache_creation_input_tokens"]
+                       + turn.usage["cache_read_input_tokens"] + turn.usage["output_tokens"])
+        turns.append({"turn": turn_no, "model": turn.served_by, "stop_reason": turn.stop_reason,
+                      "usage": turn.usage, "provider_usage": turn.provider_usage,
+                      "cost_usd": round(c, 6)})
+        log.write("response", turn=turn_no, model=turn.served_by, stop_reason=turn.stop_reason,
+                  usage=turn.usage, provider_usage=turn.provider_usage, cost_usd=c,
+                  spent_usd=spent, content=turn.content)
 
-        messages.append({"role": "assistant", "content": resp.content})
-        if resp.stop_reason == "refusal":
+        adapter.add_assistant(turn)
+        if turn.stop == "refusal":
             outcome = "refusal"
             break
 
-        uses = [b for b in blocks if b.get("type") == "tool_use"]
-        submit = next((b for b in uses if b["name"] == "submit_diagnosis"), None)
+        uses = turn.tool_uses
+        submit = next((u for u in uses if u.name == "submit_diagnosis"), None)
         if submit is not None:
-            err = validate_diagnosis(submit.get("input"))
+            err = validate_diagnosis(submit.args)
             if err is None:
-                diagnosis = submit["input"]
+                diagnosis = submit.args
                 outcome = "diagnosed"
                 log.write("diagnosis", diagnosis=diagnosis)
                 break
@@ -295,49 +315,56 @@ def run_agent(client, tools, trigger_text, *, model=DEFAULT_MODEL, effort="high"
                 outcome = "no_diagnosis"
                 break
             nudged = True
-            messages.append({"role": "user", "content":
-                             "Call submit_diagnosis now with your diagnosis."})
+            adapter.add_user_text("Call submit_diagnosis now with your diagnosis.")
             pending_tokens = 30
             continue
 
         results = []
-        for b in uses:
-            name, args = b["name"], b.get("input") or {}
-            if name == "submit_diagnosis":
+        for u in uses:
+            if u.name == "submit_diagnosis":
                 text, is_err = f"invalid diagnosis: {err}. Call submit_diagnosis again.", True
             elif tool_calls >= max_tool_calls:
                 text, is_err = (f"Tool-call limit ({max_tool_calls}) reached. "
                                 "Call submit_diagnosis now."), True
             else:
                 tool_calls += 1
-                text, is_err = tools.call(name, args)
-            log.write("tool", name=name, input=args, is_error=is_err, output=text,
+                text, is_err = tools.call(u.name, u.args)
+            log.write("tool", name=u.name, input=u.args, is_error=is_err, output=text,
                       tool_calls=tool_calls)
-            results.append({"type": "tool_result", "tool_use_id": b["id"],
-                            "content": wrap_untrusted(name, text), "is_error": is_err})
-        messages.append({"role": "user", "content": results})
-        pending_tokens = estimate_tokens(results)
+            results.append((u, wrap_untrusted(u.name, text), is_err))
+        adapter.add_tool_results(results)
+        pending_tokens = estimate_tokens([text for _, text, _ in results])
     else:
         outcome = "turn_limit"
 
     ended = clock()
     result = {
         "outcome": outcome,
+        "invalid": outcome in INVALID_OUTCOMES,
         "diagnosis": diagnosis,
         "error": error,
+        "provider": provider,
         "model": model,
         "models_seen": sorted(models_seen),
         "fallback_used": fallback_used,
         "effort": effort,
+        "request_settings": settings,
         "tool_calls": tool_calls,
         "turns": len(turns),
         "usage": totals,
         "cost_usd": round(spent, 6),
         "cost_cap_usd": cost_cap,
+        "cost_basis": "paid-tier standard prices (agent/pricing.py)",
+        "output_over_max_tokens": over_max_tokens,
+        "retries": retries,
+        "backoff_s": round(backoff_s, 2),
+        "api_errors": api_errors,
         "started": started,
         "elapsed_s": round(ended - started, 2),
+        "time_to_diagnosis_s": round(ended - started, 2) if outcome == "diagnosed" else None,
         "per_turn": turns,
         "audit": [{"tool": k, "call": v} for k, v in getattr(tools, "calls", [])],
     }
-    log.write("end", outcome=outcome, cost_usd=spent, tool_calls=tool_calls)
+    log.write("end", outcome=outcome, cost_usd=spent, tool_calls=tool_calls, retries=retries,
+              backoff_s=backoff_s)
     return redactor.redact(result)

@@ -1,4 +1,7 @@
-# The agent's only third-party dependency: the official Anthropic SDK, pinned.
+# The agent's only third-party dependencies: the official SDK of each model
+# provider it can use, pinned. Only the selected provider's SDK is imported
+# at run time (AGENT_PROVIDER); both are installed so CI tests both paths.
 # Everything else (kubectl calls, Prometheus HTTP, the webhook server) is the
 # standard library.
 anthropic==2.24.0
+google-genai==3.12.0
