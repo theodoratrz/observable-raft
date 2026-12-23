@@ -1,0 +1,234 @@
+{
+  "outcome": "quota",
+  "invalid": true,
+  "diagnosis": null,
+  "error": "ClientError: 429 RESOURCE_EXHAUSTED. {'error': {'code': 429, 'message': 'You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://aistudio.google.com/rate-limit. \\n* Quota exceeded for metric: generativelanguage.googleapis.com/generate_content_free_tier_requests, limit: 20, model: gemini-4-hydrogen, description: Generate content requests per day limit ",
+  "provider": "gemini",
+  "model": "gemini-4-hydrogen",
+  "models_seen": [
+    "gemini-4-hydrogen"
+  ],
+  "fallback_used": false,
+  "effort": "high",
+  "request_settings": {
+    "api": "generate_content",
+    "thinking_level": "high",
+    "function_calling": "AUTO, automatic calling disabled",
+    "cache": "implicit (the only kind Gemini 4 offers)",
+    "fallbacks": false
+  },
+  "tool_calls": 17,
+  "turns": 3,
+  "usage": {
+    "input_tokens": 11588,
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 5693,
+    "output_tokens": 1246
+  },
+  "cost_usd": 0.027154,
+  "cost_cap_usd": 1.0,
+  "cost_basis": "paid-tier standard prices (agent/pricing.py)",
+  "output_over_max_tokens": false,
+  "retries": 0,
+  "backoff_s": 0.0,
+  "api_errors": [
+    {
+      "kind": "quota_exhausted",
+      "error": "ClientError: 429 RESOURCE_EXHAUSTED. {'error': {'code': 429, 'message': 'You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://aistudio.go",
+      "retry_after": 26515.0,
+      "t": 1797986284.835
+    }
+  ],
+  "started": 1797986256.631275,
+  "elapsed_s": 28.2,
+  "time_to_diagnosis_s": null,
+  "per_turn": [
+    {
+      "turn": 0,
+      "model": "gemini-4-hydrogen",
+      "stop_reason": "STOP",
+      "usage": {
+        "input_tokens": 1635,
+        "cache_creation_input_tokens": 0,
+        "cache_read_input_tokens": 0,
+        "output_tokens": 112
+      },
+      "provider_usage": {
+        "prompt_token_count": 1635,
+        "cached_content_token_count": 0,
+        "candidates_token_count": 75,
+        "thoughts_token_count": 37,
+        "tool_use_prompt_token_count": 0
+      },
+      "cost_usd": 0.003292
+    },
+    {
+      "turn": 1,
+      "model": "gemini-4-hydrogen",
+      "stop_reason": "STOP",
+      "usage": {
+        "input_tokens": 5695,
+        "cache_creation_input_tokens": 0,
+        "cache_read_input_tokens": 0,
+        "output_tokens": 570
+      },
+      "provider_usage": {
+        "prompt_token_count": 5695,
+        "cached_content_token_count": 0,
+        "candidates_token_count": 297,
+        "thoughts_token_count": 273,
+        "tool_use_prompt_token_count": 0
+      },
+      "cost_usd": 0.012818
+    },
+    {
+      "turn": 2,
+      "model": "gemini-4-hydrogen",
+      "stop_reason": "STOP",
+      "usage": {
+        "input_tokens": 4258,
+        "cache_creation_input_tokens": 0,
+        "cache_read_input_tokens": 5693,
+        "output_tokens": 564
+      },
+      "provider_usage": {
+        "prompt_token_count": 9951,
+        "cached_content_token_count": 5693,
+        "candidates_token_count": 344,
+        "thoughts_token_count": 220,
+        "tool_use_prompt_token_count": 0
+      },
+      "cost_usd": 0.011044
+    }
+  ],
+  "audit": [
+    {
+      "tool": "kubectl",
+      "call": [
+        "kubectl",
+        "--kubeconfig",
+        "<sa-kubeconfig>",
+        "-n",
+        "raft-system",
+        "get",
+        "pods",
+        "-l",
+        "app=raft",
+        "-o",
+        "json"
+      ]
+    },
+    {
+      "tool": "kubectl",
+      "call": [
+        "kubectl",
+        "--kubeconfig",
+        "<sa-kubeconfig>",
+        "-n",
+        "raft-system",
+        "get",
+        "events",
+        "-o",
+        "json"
+      ]
+    },
+    {
+      "tool": "prometheus",
+      "call": "http://127.0.0.1:19191/api/v1/query_range?query=up%7Bjob%3D%22raft%22%7D&start=1797985075.500&end=1797986275.500&step=15"
+    },
+    {
+      "tool": "prometheus",
+      "call": "http://127.0.0.1:19191/api/v1/query_range?query=raft_is_leader&start=1797985075.508&end=1797986275.508&step=15"
+    },
+    {
+      "tool": "prometheus",
+      "call": "http://127.0.0.1:19191/api/v1/query_range?query=raft_current_term&start=1797985075.515&end=1797986275.515&step=15"
+    },
+    {
+      "tool": "prometheus",
+      "call": "http://127.0.0.1:19191/api/v1/query_range?query=sum+by+%28instance%2C+peer%29+%28rate%28raft_peer_rpc_errors_total%5B1m%5D%29%29&start=1797985075.522&end=1797986275.522&step=30"
+    },
+    {
+      "tool": "prometheus",
+      "call": "http://127.0.0.1:19191/api/v1/query_range?query=sum+by+%28result%29+%28rate%28raft_proposals_total%5B1m%5D%29%29&start=1797985075.528&end=1797986275.528&step=30"
+    },
+    {
+      "tool": "prometheus",
+      "call": "http://127.0.0.1:19191/api/v1/query_range?query=histogram_quantile%280.99%2C+sum+by+%28le%29+%28rate%28raft_propose_duration_seconds_bucket%7Bresult%3D%22ok%22%7D%5B1m%5D%29%29%29&start=1797985075.535&end=1797986275.535&step=30"
+    },
+    {
+      "tool": "prometheus",
+      "call": "http://127.0.0.1:19191/api/v1/query_range?query=histogram_quantile%280.99%2C+sum+by+%28instance%2C+peer%2C+le%29+%28rate%28raft_peer_rpc_duration_seconds_bucket%5B1m%5D%29%29%29&start=1797985084.613&end=1797986284.613&step=30"
+    },
+    {
+      "tool": "prometheus",
+      "call": "http://127.0.0.1:19191/api/v1/query_range?query=sum+by+%28instance%2C+op%29+%28increase%28raft_storage_sync_seconds_count%5B1m%5D%29%29+-+sum+by+%28instance%2C+op%29+%28increase%28raft_storage_sync_seconds_bucket%7Ble%3D%220.25%22%7D%5B1m%5D%29%29&start=1797985084.634&end=1797986284.634&step=60"
+    },
+    {
+      "tool": "prometheus",
+      "call": "http://127.0.0.1:19191/api/v1/query_range?query=raft_leader_known&start=1797985084.641&end=1797986284.641&step=30"
+    },
+    {
+      "tool": "prometheus",
+      "call": "http://127.0.0.1:19191/api/v1/query?query=ALERTS%7Balertstate%3D%22firing%22%7D&time=1797986284.644"
+    },
+    {
+      "tool": "kubectl",
+      "call": [
+        "kubectl",
+        "--kubeconfig",
+        "<sa-kubeconfig>",
+        "-n",
+        "raft-system",
+        "logs",
+        "raft-cluster-0",
+        "-c",
+        "raft",
+        "--timestamps",
+        "--since=900s",
+        "--tail=5000"
+      ]
+    },
+    {
+      "tool": "kubectl",
+      "call": [
+        "kubectl",
+        "--kubeconfig",
+        "<sa-kubeconfig>",
+        "-n",
+        "raft-system",
+        "logs",
+        "raft-cluster-1",
+        "-c",
+        "raft",
+        "--timestamps",
+        "--since=900s",
+        "--tail=5000"
+      ]
+    },
+    {
+      "tool": "kubectl",
+      "call": [
+        "kubectl",
+        "--kubeconfig",
+        "<sa-kubeconfig>",
+        "-n",
+        "raft-system",
+        "logs",
+        "raft-cluster-2",
+        "-c",
+        "raft",
+        "--timestamps",
+        "--since=900s",
+        "--tail=5000"
+      ]
+    }
+  ],
+  "trigger": {
+    "kind": "drill",
+    "at": 1797986256.407918,
+    "text": "Trigger: health check requested by the operator at 2026-12-23T00:37:36Z (unix 1797986256). Check the Raft cluster now and over the last 15 minutes. If something is wrong, find the cause and the pod(s) involved."
+  },
+  "identity": "system:serviceaccount:raft-system:raft-diagnoser",
+  "fallbacks_requested": false
+}

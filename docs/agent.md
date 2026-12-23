@@ -26,6 +26,10 @@ human acts on its output.
   correct (`none`). `eval1-c3` hit the daily request limit after 3
   requests and is marked `invalid`. It is not a miss, and it runs again
   when the suite resumes. No drill has run yet.
+* The real model runs (`control-c1`, `control-c2` and the `eval1` runs) are
+  committed in `results/agent/`, with `suite-eval1.json`, so their numbers
+  can be checked: `python3 -m agent.score --table results/agent/*-eval1-*/`.
+  Smoke runs stay local.
 * **Control run `c2` after the fix** (2026-12-23,
   `python3 -m agent.harness control --label c2`): answered `none`, which
   is correct for a healthy cluster. 20 tool calls (the limit: its last 2

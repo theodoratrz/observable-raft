@@ -1,0 +1,26 @@
+{
+  "scenario": "control",
+  "label": "eval1-c2",
+  "expected_causes": [
+    "none"
+  ],
+  "expected_nodes": [],
+  "outcome": "diagnosed",
+  "cause": "none",
+  "nodes": [],
+  "confidence": "high",
+  "tool_calls": 20,
+  "cost_usd": 0.054286,
+  "agent_elapsed_s": 95.17,
+  "time_to_diagnosis_s": 95.17,
+  "retries": 1,
+  "backoff_s": 56.0,
+  "provider": "gemini",
+  "model": "gemini-4-hydrogen",
+  "fallback_used": false,
+  "read_only_violations": 0,
+  "cause_ok": true,
+  "nodes_ok": true,
+  "verdict": "correct",
+  "false_positive": false
+}

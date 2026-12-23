@@ -1,0 +1,26 @@
+{
+  "scenario": "control",
+  "label": "c1",
+  "expected_causes": [
+    "none"
+  ],
+  "expected_nodes": [],
+  "outcome": "api_error",
+  "cause": null,
+  "nodes": null,
+  "confidence": null,
+  "tool_calls": 4,
+  "cost_usd": 0.003225,
+  "agent_elapsed_s": 8.24,
+  "time_to_diagnosis_s": null,
+  "retries": 0,
+  "backoff_s": 0.0,
+  "provider": "gemini",
+  "model": "gemini-4-hydrogen",
+  "fallback_used": false,
+  "read_only_violations": 0,
+  "cause_ok": false,
+  "nodes_ok": false,
+  "verdict": "no_answer",
+  "false_positive": false
+}

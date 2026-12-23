@@ -1,0 +1,17 @@
+{
+  "scenario": "control",
+  "label": "eval1-c3",
+  "target": "",
+  "agent_started": 1797986255.379385,
+  "agent_exit": 0,
+  "quiet_before": {
+    "waited_s": 0.0,
+    "checks": {
+      "all_up": 3.0,
+      "leader": 1.0,
+      "term_changes_10m": 0.0,
+      "firing_alerts": 0.0
+    },
+    "evicted_files": 0
+  }
+}

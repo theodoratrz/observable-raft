@@ -1,0 +1,105 @@
+{
+  "outcome": "api_error",
+  "invalid": false,
+  "diagnosis": null,
+  "error": "ClientError: 400 INVALID_ARGUMENT. {'error': {'code': 400, 'message': \"Role 'tool' is not supported. Please use a valid role: user, model.\", 'status': 'INVALID_ARGUMENT'}}",
+  "provider": "gemini",
+  "model": "gemini-4-hydrogen",
+  "models_seen": [
+    "gemini-4-hydrogen"
+  ],
+  "fallback_used": false,
+  "effort": "high",
+  "request_settings": {
+    "api": "generate_content",
+    "thinking_level": "high",
+    "function_calling": "AUTO, automatic calling disabled",
+    "cache": "implicit (the only kind Gemini 4 offers)",
+    "fallbacks": false
+  },
+  "tool_calls": 4,
+  "turns": 1,
+  "usage": {
+    "input_tokens": 1635,
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 0,
+    "output_tokens": 103
+  },
+  "cost_usd": 0.003225,
+  "cost_cap_usd": 1.0,
+  "cost_basis": "paid-tier standard prices (agent/pricing.py)",
+  "output_over_max_tokens": false,
+  "retries": 0,
+  "backoff_s": 0.0,
+  "api_errors": [
+    {
+      "kind": "fatal",
+      "error": "ClientError: 400 INVALID_ARGUMENT. {'error': {'code': 400, 'message': \"Role 'tool' is not supported. Please use a valid role: user, model.\", 'status': 'INVALID_ARGUMENT'}}",
+      "retry_after": null,
+      "t": 1797985496.196
+    }
+  ],
+  "started": 1797985487.9553568,
+  "elapsed_s": 8.24,
+  "time_to_diagnosis_s": null,
+  "per_turn": [
+    {
+      "turn": 0,
+      "model": "gemini-4-hydrogen",
+      "stop_reason": "STOP",
+      "usage": {
+        "input_tokens": 1635,
+        "cache_creation_input_tokens": 0,
+        "cache_read_input_tokens": 0,
+        "output_tokens": 103
+      },
+      "provider_usage": {
+        "prompt_token_count": 1635,
+        "cached_content_token_count": 0,
+        "candidates_token_count": 75,
+        "thoughts_token_count": 28,
+        "tool_use_prompt_token_count": 0
+      },
+      "cost_usd": 0.003225
+    }
+  ],
+  "audit": [
+    {
+      "tool": "kubectl",
+      "call": [
+        "kubectl",
+        "--kubeconfig",
+        "<sa-kubeconfig>",
+        "-n",
+        "raft-system",
+        "get",
+        "pods",
+        "-l",
+        "app=raft",
+        "-o",
+        "json"
+      ]
+    },
+    {
+      "tool": "kubectl",
+      "call": [
+        "kubectl",
+        "--kubeconfig",
+        "<sa-kubeconfig>",
+        "-n",
+        "raft-system",
+        "get",
+        "events",
+        "-o",
+        "json"
+      ]
+    }
+  ],
+  "trigger": {
+    "kind": "drill",
+    "at": 1797985487.70506,
+    "text": "Trigger: health check requested by the operator at 2026-12-23T00:24:47Z (unix 1797985488). Check the Raft cluster now and over the last 15 minutes. If something is wrong, find the cause and the pod(s) involved."
+  },
+  "identity": "system:serviceaccount:raft-system:raft-diagnoser",
+  "fallbacks_requested": false
+}

@@ -1,0 +1,296 @@
+{
+  "outcome": "diagnosed",
+  "invalid": false,
+  "diagnosis": {
+    "confidence": "high",
+    "suggested_human_actions": [
+      "No remediation required; the Raft cluster is healthy."
+    ],
+    "evidence": [
+      "list_pods: All three pods (raft-cluster-0, raft-cluster-1, raft-cluster-2) are Running and Ready (ready: true), with no restarts in the last ~11-12 hours (startedAt 2026-12-22T12:36:52Z, 13:18:15Z, and 13:18:26Z).",
+      "list_events(since_seconds=900): 0 events in raft-system since 2026-12-23T00:20:25Z.",
+      "get_pod_logs(since_seconds=900): 0 log lines on raft-cluster-0, raft-cluster-1, and raft-cluster-2 in the last 15 minutes.",
+      "prometheus_query('ALERTS{alertstate=\"firing\"}'): 0 firing alerts at 2026-12-23T00:35:39Z.",
+      "prometheus_query_range(up{job=\"raft\"}, lookback=20m): 1 continuously on all three instances.",
+      "prometheus_query_range(raft_current_term / raft_is_leader / raft_leader_known, lookback=20m): raft_current_term is steady at 3222 on all 3 nodes; raft-cluster-0 is continuously leader (1) while raft-cluster-1 and raft-cluster-2 are followers (0); raft_leader_known is 1 on all 3 nodes.",
+      "prometheus_query_range(increase(raft_elections_won[1m]) / increase(raft_check_quorum_step_downs[1m]), lookback=20m): 0 across all 3 instances.",
+      "prometheus_query_range(raft_peer_rpc_errors_total / raft_peer_rpc_duration_seconds, lookback=20m): peer RPC error rate is 0; p99 peer RPC latency from leader raft-cluster-0 to peers 2 and 3 is ~1-3.6ms.",
+      "prometheus_query_range(raft_proposals_total / raft_storage_sync_seconds > 0.25s, lookback=20m): 0 proposal failures/traffic (0 rate across ok/timeout/not_leader/leadership_lost) and 0 storage fsync stalls above 0.25s."
+    ],
+    "cause_id": "none",
+    "nodes": [],
+    "summary": "The three-node Raft cluster is healthy now and showed no faults over the last 15+ minutes. All three pods are Running and Ready, no alerts are firing, raft-cluster-0 has been stable leader at term 3222 with all nodes agreeing on leadership, peer RPC error rates are 0 with ~1-3.6ms p99 latency, and there have been no elections, step-downs, fsync stalls >250ms, or proposal errors."
+  },
+  "error": null,
+  "provider": "gemini",
+  "model": "gemini-4-hydrogen",
+  "models_seen": [
+    "gemini-4-hydrogen"
+  ],
+  "fallback_used": false,
+  "effort": "high",
+  "request_settings": {
+    "api": "generate_content",
+    "thinking_level": "high",
+    "function_calling": "AUTO, automatic calling disabled",
+    "cache": "implicit (the only kind Gemini 4 offers)",
+    "fallbacks": false
+  },
+  "tool_calls": 20,
+  "turns": 5,
+  "usage": {
+    "input_tokens": 19894,
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 32618,
+    "output_tokens": 3032
+  },
+  "cost_usd": 0.055027,
+  "cost_cap_usd": 1.0,
+  "cost_basis": "paid-tier standard prices (agent/pricing.py)",
+  "output_over_max_tokens": false,
+  "retries": 0,
+  "backoff_s": 0.0,
+  "api_errors": [],
+  "started": 1797986121.853546,
+  "elapsed_s": 34.35,
+  "time_to_diagnosis_s": 34.35,
+  "per_turn": [
+    {
+      "turn": 0,
+      "model": "gemini-4-hydrogen",
+      "stop_reason": "STOP",
+      "usage": {
+        "input_tokens": 1635,
+        "cache_creation_input_tokens": 0,
+        "cache_read_input_tokens": 0,
+        "output_tokens": 103
+      },
+      "provider_usage": {
+        "prompt_token_count": 1635,
+        "cached_content_token_count": 0,
+        "candidates_token_count": 75,
+        "thoughts_token_count": 28,
+        "tool_use_prompt_token_count": 0
+      },
+      "cost_usd": 0.003225
+    },
+    {
+      "turn": 1,
+      "model": "gemini-4-hydrogen",
+      "stop_reason": "STOP",
+      "usage": {
+        "input_tokens": 5686,
+        "cache_creation_input_tokens": 0,
+        "cache_read_input_tokens": 0,
+        "output_tokens": 641
+      },
+      "provider_usage": {
+        "prompt_token_count": 5686,
+        "cached_content_token_count": 0,
+        "candidates_token_count": 456,
+        "thoughts_token_count": 185,
+        "tool_use_prompt_token_count": 0
+      },
+      "cost_usd": 0.013336
+    },
+    {
+      "turn": 2,
+      "model": "gemini-4-hydrogen",
+      "stop_reason": "STOP",
+      "usage": {
+        "input_tokens": 7580,
+        "cache_creation_input_tokens": 0,
+        "cache_read_input_tokens": 5684,
+        "output_tokens": 625
+      },
+      "provider_usage": {
+        "prompt_token_count": 13264,
+        "cached_content_token_count": 5684,
+        "candidates_token_count": 340,
+        "thoughts_token_count": 285,
+        "tool_use_prompt_token_count": 0
+      },
+      "cost_usd": 0.016484
+    },
+    {
+      "turn": 3,
+      "model": "gemini-4-hydrogen",
+      "stop_reason": "STOP",
+      "usage": {
+        "input_tokens": 2459,
+        "cache_creation_input_tokens": 0,
+        "cache_read_input_tokens": 13262,
+        "output_tokens": 254
+      },
+      "provider_usage": {
+        "prompt_token_count": 15721,
+        "cached_content_token_count": 13262,
+        "candidates_token_count": 129,
+        "thoughts_token_count": 125,
+        "tool_use_prompt_token_count": 0
+      },
+      "cost_usd": 0.006588
+    },
+    {
+      "turn": 4,
+      "model": "gemini-4-hydrogen",
+      "stop_reason": "STOP",
+      "usage": {
+        "input_tokens": 2534,
+        "cache_creation_input_tokens": 0,
+        "cache_read_input_tokens": 13672,
+        "output_tokens": 1409
+      },
+      "provider_usage": {
+        "prompt_token_count": 16206,
+        "cached_content_token_count": 13672,
+        "candidates_token_count": 716,
+        "thoughts_token_count": 693,
+        "tool_use_prompt_token_count": 0
+      },
+      "cost_usd": 0.015394
+    }
+  ],
+  "audit": [
+    {
+      "tool": "kubectl",
+      "call": [
+        "kubectl",
+        "--kubeconfig",
+        "<sa-kubeconfig>",
+        "-n",
+        "raft-system",
+        "get",
+        "pods",
+        "-l",
+        "app=raft",
+        "-o",
+        "json"
+      ]
+    },
+    {
+      "tool": "kubectl",
+      "call": [
+        "kubectl",
+        "--kubeconfig",
+        "<sa-kubeconfig>",
+        "-n",
+        "raft-system",
+        "get",
+        "events",
+        "-o",
+        "json"
+      ]
+    },
+    {
+      "tool": "prometheus",
+      "call": "http://127.0.0.1:19191/api/v1/query_range?query=up%7Bjob%3D%22raft%22%7D&start=1797984932.755&end=1797986132.755&step=15"
+    },
+    {
+      "tool": "prometheus",
+      "call": "http://127.0.0.1:19191/api/v1/query_range?query=raft_current_term&start=1797984932.765&end=1797986132.765&step=15"
+    },
+    {
+      "tool": "prometheus",
+      "call": "http://127.0.0.1:19191/api/v1/query_range?query=raft_is_leader&start=1797984932.772&end=1797986132.772&step=15"
+    },
+    {
+      "tool": "prometheus",
+      "call": "http://127.0.0.1:19191/api/v1/query_range?query=sum+by+%28instance%2C+peer%29+%28rate%28raft_peer_rpc_errors_total%5B1m%5D%29%29&start=1797984932.779&end=1797986132.779&step=15"
+    },
+    {
+      "tool": "prometheus",
+      "call": "http://127.0.0.1:19191/api/v1/query_range?query=histogram_quantile%280.99%2C+sum+by+%28instance%2C+peer%2C+le%29+%28rate%28raft_peer_rpc_duration_seconds_bucket%5B1m%5D%29%29%29&start=1797984932.786&end=1797986132.786&step=15"
+    },
+    {
+      "tool": "prometheus",
+      "call": "http://127.0.0.1:19191/api/v1/query_range?query=histogram_quantile%280.99%2C+sum+by+%28le%29+%28rate%28raft_propose_duration_seconds_bucket%7Bresult%3D%22ok%22%7D%5B1m%5D%29%29%29&start=1797984932.802&end=1797986132.802&step=15"
+    },
+    {
+      "tool": "prometheus",
+      "call": "http://127.0.0.1:19191/api/v1/query_range?query=sum+by+%28result%29+%28rate%28raft_proposals_total%5B1m%5D%29%29&start=1797984932.810&end=1797986132.810&step=15"
+    },
+    {
+      "tool": "prometheus",
+      "call": "http://127.0.0.1:19191/api/v1/query_range?query=sum+by+%28instance%2C+op%29+%28increase%28raft_storage_sync_seconds_count%5B1m%5D%29%29+-+sum+by+%28instance%2C+op%29+%28increase%28raft_storage_sync_seconds_bucket%7Ble%3D%220.25%22%7D%5B1m%5D%29%29&start=1797984932.818&end=1797986132.818&step=30"
+    },
+    {
+      "tool": "kubectl",
+      "call": [
+        "kubectl",
+        "--kubeconfig",
+        "<sa-kubeconfig>",
+        "-n",
+        "raft-system",
+        "logs",
+        "raft-cluster-0",
+        "-c",
+        "raft",
+        "--timestamps",
+        "--since=900s",
+        "--tail=5000"
+      ]
+    },
+    {
+      "tool": "kubectl",
+      "call": [
+        "kubectl",
+        "--kubeconfig",
+        "<sa-kubeconfig>",
+        "-n",
+        "raft-system",
+        "logs",
+        "raft-cluster-1",
+        "-c",
+        "raft",
+        "--timestamps",
+        "--since=900s",
+        "--tail=5000"
+      ]
+    },
+    {
+      "tool": "kubectl",
+      "call": [
+        "kubectl",
+        "--kubeconfig",
+        "<sa-kubeconfig>",
+        "-n",
+        "raft-system",
+        "logs",
+        "raft-cluster-2",
+        "-c",
+        "raft",
+        "--timestamps",
+        "--since=900s",
+        "--tail=5000"
+      ]
+    },
+    {
+      "tool": "prometheus",
+      "call": "http://127.0.0.1:19191/api/v1/query?query=ALERTS%7Balertstate%3D%22firing%22%7D&time=1797986139.641"
+    },
+    {
+      "tool": "prometheus",
+      "call": "http://127.0.0.1:19191/api/v1/query_range?query=raft_leader_known&start=1797984939.643&end=1797986139.643&step=15"
+    },
+    {
+      "tool": "prometheus",
+      "call": "http://127.0.0.1:19191/api/v1/query_range?query=increase%28raft_elections_won%5B1m%5D%29&start=1797984939.645&end=1797986139.645&step=30"
+    },
+    {
+      "tool": "prometheus",
+      "call": "http://127.0.0.1:19191/api/v1/query_range?query=increase%28raft_check_quorum_step_downs%5B1m%5D%29&start=1797984939.647&end=1797986139.647&step=30"
+    },
+    {
+      "tool": "prometheus",
+      "call": "http://127.0.0.1:19191/api/v1/query_range?query=rate%28container_cpu_usage_seconds_total%7Bnamespace%3D%22raft-system%22%2Ccontainer%3D%22raft%22%7D%5B1m%5D%29&start=1797984939.649&end=1797986139.649&step=30"
+    }
+  ],
+  "trigger": {
+    "kind": "drill",
+    "at": 1797986121.616738,
+    "text": "Trigger: health check requested by the operator at 2026-12-23T00:35:21Z (unix 1797986122). Check the Raft cluster now and over the last 15 minutes. If something is wrong, find the cause and the pod(s) involved."
+  },
+  "identity": "system:serviceaccount:raft-system:raft-diagnoser",
+  "fallbacks_requested": false
+}
